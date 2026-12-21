@@ -144,7 +144,7 @@ private fun SettingsSheet(app: App) {
             Woven("English", !Lang2.ru) { setLanguage("en") }
         }
         Gap(6.dp)
-        Kraft(L("мои списки: виды, случаи, места", "my lists: kinds, occasions, places"), small = true) { app.replace(Sheet.Lists) }
+        Kraft(L("мои списки, отделы и полки", "my lists, sections, shelves"), small = true) { app.replace(Sheet.Lists) }
         Gap(10.dp)
         Caption(L("погода", "weather"))
         Text(if (Now.live) L("Open-Meteo, по месту, где ты сейчас.", "Open-Meteo, where you are now.") else L("Без сети и места – по климату средней полосы.", "No network or place – a typical climate."), style = body(14.sp, C.ink2, italic = true))
@@ -207,7 +207,7 @@ fun Tilted(content: @Composable () -> Unit) = Box(Modifier.rotate(-1f)) { conten
 private fun ListsSheet(app: App) {
     PaperSheet(maxHeight = 780.dp) {
         Text(L("Мои списки", "My lists"), style = display(30.sp))
-        Text(L("Свои виды вещей, случаи и места – со своими значками. Появятся при добавлении вещи и в «подобрать».", "Your own kinds, occasions and places, with icons. They show up when adding a thing and in «sort out»."), style = body(14.sp, C.ink2, italic = true))
+        Text(L("Свои виды вещей, случаи, места и отделы шкафа – со своими значками. Ненужное можно скрыть, а полки разложить по-своему.", "Your own kinds, occasions, places and wardrobe sections, with icons. Hide what you don't need and arrange the shelves your way."), style = body(14.sp, C.ink2, italic = true))
         MineSettings(app)
     }
 }

@@ -186,7 +186,9 @@ private fun WishCard(app: App, modifier: Modifier) {
 private var sugN = 0
 fun suggest(app: App, again: Boolean) {
     val s = app.s; val f = Facts(s)
-    val pool = s.items.filter { it.status == Status.IN }
+    // things in a section put away «not now» wait for their season
+    val away = s.awaySections
+    val pool = s.items.filter { it.status == Status.IN && it.section !in away }
     if (pool.size < 3) { app.say(Line(Mood.JEALOUS, L("Мне нечего предложить – в шкафу почти пусто. Сфотографируй свои вещи.", "I have nothing to offer – the wardrobe is nearly empty. Photograph your things."))); return }
     if (again) sugN++
     val ids = compose(Now.need, Random(Now.day * 31 + sugN), pool, s.days[Now.day - 1]?.items) { it.fav * (if (f.dust(it) > 0) 4.0 else 1.0) }

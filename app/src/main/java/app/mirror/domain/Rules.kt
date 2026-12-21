@@ -6,6 +6,7 @@ import app.mirror.data.Portrait
 import app.mirror.data.Sky
 import app.mirror.data.State
 import app.mirror.data.Status
+import app.mirror.data.warms
 import java.time.LocalDate
 import kotlin.random.Random
 
@@ -23,10 +24,13 @@ fun date(d: Int): LocalDate = LocalDate.ofEpochDay(d.toLong())
 
 /* ---------------- facts about things ---------------- */
 
-fun fits(it: Item, n: Int = Now.need): Boolean {
-    if (it.w < 0) return true
-    if ((it.cat == Cat.TOP || it.cat == Cat.BOTTOM || it.cat == Cat.DRESS) && n >= 3) return it.w >= 1
-    return kotlin.math.abs(it.w - n) <= 1
+/** A thing suits the weather if any of its «when to wear» does. */
+fun fits(it: Item, n: Int = Now.need): Boolean = it.warms.any { w ->
+    when {
+        w < 0 -> true
+        (it.cat == Cat.TOP || it.cat == Cat.BOTTOM || it.cat == Cat.DRESS) && n >= 3 -> w >= 1
+        else -> kotlin.math.abs(w - n) <= 1
+    }
 }
 
 class Facts(val s: State) {

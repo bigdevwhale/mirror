@@ -39,6 +39,12 @@ data class Item(
     /** how the picture sits: turned by degrees, and scaled */
     val rot: Int = 0,
     val zoom: Float = 1f,
+    /** every «when to wear» it was given: warmth numbers and «~own»; empty in old saves (then w / wear alone) */
+    val whens: List<String> = emptyList(),
+    /** the warmths of all of them, own occasions by their base; empty in old saves (then w) */
+    val ws: Set<Int> = emptySet(),
+    /** the wardrobe section (State.mine 's') it belongs to, if any */
+    val section: String? = null,
 ) {
     /** The demo names follow the app language; own names stay as typed. */
     val title get() = if (art >= 0 && name == DEFS[art].ru) L(DEFS[art].ru, DEFS[art].en) else name
@@ -47,9 +53,9 @@ data class Item(
 enum class Status { IN, WASH, LENT, GONE }
 
 /**
- * An entry the user added to one of the lists: type 'c' – what it is, 'w' – when to wear, 'p' – where it lies.
- * icon is a global icon number (see ui.ico); base is the built-in it behaves like: a Cat ordinal for 'c' (which shelf),
- * a warmth for 'w' (the weather it suits); unused for 'p'.
+ * An entry the user added to one of the lists: type 'c' – what it is, 'w' – when to wear, 'p' – where it lies,
+ * 's' – a section of the wardrobe. icon is a global icon number (see ui.ico); base is the built-in it behaves like:
+ * a Cat ordinal for 'c', a warmth for 'w'; for 's' 1 means «not now» (hidden until opened); unused for 'p'.
  */
 data class Mine(val type: Char, val name: String, val icon: Int, val base: Int = 0)
 
@@ -57,6 +63,18 @@ data class Mine(val type: Char, val name: String, val icon: Int, val base: Int =
 val Item.where get() = spot?.let { "~$it" } ?: place.name
 val Item.kindKey get() = kind?.let { "~$it" } ?: cat.name
 val Item.wearKey get() = wear?.let { "~$it" } ?: w.toString()
+val Item.whenKeys get() = whens.ifEmpty { listOf(wearKey) }
+val Item.warms get() = ws.ifEmpty { setOf(w) }
+
+/** Sets every «when to wear» at once; w and wear keep the first one, for the places that show a single value. */
+fun Item.withWhens(keys: List<String>, s: State): Item {
+    val ks = keys.distinct().ifEmpty { listOf(w.toString()) }
+    val warm = ks.map { k -> if (k.startsWith("~")) s.mine('w', k.drop(1))?.base ?: 2 else k.toIntOrNull() ?: 2 }
+    return copy(whens = ks, ws = warm.toSet(), w = warm.first(), wear = ks.first().takeIf { it.startsWith("~") }?.drop(1))
+}
+
+/** Which row of the wardrobe a kind goes to by default: 0 the rail, 1 the shelf, 2 the bottom shelf. */
+fun defaultRow(c: app.mirror.domain.Cat) = when (c) { app.mirror.domain.Cat.BOTTOM -> 1; app.mirror.domain.Cat.SHOES, app.mirror.domain.Cat.ACC -> 2; else -> 0 }
 fun Item.whereAt() = spot?.let { L("лежит: ", "kept: ") + it } ?: (L("лежит ", "kept ") + place.at)
 
 data class Day(val items: List<String>, val t: Int, val sky: Sky, val note: String? = null)
@@ -89,6 +107,12 @@ data class State(
     val mine: List<Mine> = emptyList(),
     /** a photo of yourself per day: epoch day → file in things/ */
     val selfies: Map<Int, String> = emptyMap(),
+    /** built-in list entries the user hid: «c:TOP», «w:5», «p:MEZZ» */
+    val hidden: Set<String> = emptySet(),
+    /** kind key (Item.kindKey) → wardrobe row 0..2, where the user moved it */
+    val shelf: Map<String, Int> = emptyMap(),
+    /** the user's names for the three rows; blank keeps the built-in name */
+    val shelfNames: List<String> = emptyList(),
 ) {
     fun item(id: String) = items.firstOrNull { it.id == id }
     fun mine(t: Char) = mine.filter { it.type == t }
@@ -97,7 +121,13 @@ data class State(
     fun kindIcon(it: Item) = it.kind?.let { mine('c', it)?.icon } ?: it.cat.ordinal
     fun wearIcon(it: Item) = it.wear?.let { mine('w', it)?.icon } ?: app.mirror.domain.warmthIcon(it.w)
     fun kindLabel(it: Item) = it.kind ?: it.cat.label
-    fun wearLabel(it: Item) = it.wear ?: app.mirror.domain.Warmth.label(it.w)
+    fun wearLabel(it: Item) = it.whenKeys.joinToString(", ") { k -> if (k.startsWith("~")) k.drop(1) else app.mirror.domain.Warmth.label(k.toIntOrNull() ?: it.w) }
+    fun rowOf(it: Item) = shelf[it.kindKey] ?: shelf[it.cat.name] ?: defaultRow(it.cat)
+    fun rowOfKey(key: String) = shelf[key] ?: if (key.startsWith("~")) mine('c', key.drop(1))?.let { m -> app.mirror.domain.Cat.entries.getOrNull(m.base) }?.let { c -> shelf[c.name] ?: defaultRow(c) } ?: 0
+        else defaultRow(app.mirror.domain.Cat.valueOf(key))
+    fun isHidden(t: Char, key: String) = "$t:$key" in hidden
+    /** sections marked «not now»: their things stay out of the usual wardrobe view */
+    val awaySections get() = mine('s').filter { it.base == 1 }.map { it.name }.toSet()
 }
 
 /* ---------------- JSON ---------------- */
@@ -111,6 +141,7 @@ fun Item.json(): JSONObject = JSONObject().apply {
     put("added", added); put("status", status.name); lentTo?.let { put("lentTo", it) }; washSince?.let { put("washSince", it) }
     promise?.let { put("promise", it) }; goneOn?.let { put("goneOn", it) }; goneHow?.let { put("goneHow", it) }; put("fav", fav); put("place", place.name); spot?.let { put("spot", it) }; kind?.let { put("kind", it) }; wear?.let { put("wear", it) }
     if (rot != 0) put("rot", rot); if (zoom != 1f) put("zoom", zoom.toDouble())
+    if (whens.isNotEmpty()) put("whens", JSONArray(whens)); if (ws.isNotEmpty()) put("ws", JSONArray(ws.toList())); section?.let { put("section", it) }
 }
 
 fun item(o: JSONObject) = Item(
@@ -123,6 +154,9 @@ fun item(o: JSONObject) = Item(
     place = runCatching { Place.valueOf(o.optString("place", "WARDROBE")) }.getOrDefault(Place.WARDROBE),
     spot = o.optString("spot").ifEmpty { null }, kind = o.optString("kind").ifEmpty { null }, wear = o.optString("wear").ifEmpty { null },
     rot = o.optInt("rot"), zoom = o.optDouble("zoom", 1.0).toFloat(),
+    whens = o.optJSONArray("whens")?.strings() ?: emptyList(),
+    ws = o.optJSONArray("ws")?.let { a -> (0 until a.length()).map { a.getInt(it) }.toSet() } ?: emptySet(),
+    section = o.optString("section").ifEmpty { null },
 )
 
 fun State.json(): String = JSONObject().apply {
@@ -138,6 +172,7 @@ fun State.json(): String = JSONObject().apply {
     lat?.let { put("lat", it) }; lon?.let { put("lon", it) }; put("onboarded", onboarded); put("seen", JSONArray(seen.toList()))
     put("selfies", JSONObject().apply { selfies.forEach { (k, v) -> put(k.toString(), v) } })
     put("mine", JSONArray(mine.map { JSONObject().put("t", it.type.toString()).put("n", it.name).put("i", it.icon).put("b", it.base) }))
+    put("hidden", JSONArray(hidden.toList())); put("shelf", JSONObject().apply { shelf.forEach { (k, v) -> put(k, v) } }); put("shelfNames", JSONArray(shelfNames))
 }.toString()
 
 fun state(text: String): State {
@@ -157,5 +192,8 @@ fun state(text: String): State {
         selfies = o.optJSONObject("selfies")?.let { j -> j.keys().asSequence().associate { it.toInt() to j.getString(it) } } ?: emptyMap(),
         mine = o.optJSONArray("mine")?.let { a -> (0 until a.length()).map { val x = a.getJSONObject(it); Mine(x.getString("t").first(), x.getString("n"), x.optInt("i", 22), x.optInt("b")) } }
             ?: o.optJSONArray("spots")?.let { a -> (0 until a.length()).map { val x = a.getJSONObject(it); Mine('p', x.getString("n"), x.optInt("i", 22)) } } ?: emptyList(),
+        hidden = o.optJSONArray("hidden")?.strings()?.toSet() ?: emptySet(),
+        shelf = o.optJSONObject("shelf")?.let { j -> j.keys().asSequence().associateWith { j.getInt(it) } } ?: emptyMap(),
+        shelfNames = o.optJSONArray("shelfNames")?.strings() ?: emptyList(),
     )
 }

@@ -6,6 +6,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.core.app.ApplicationProvider
+import app.mirror.data.withWhens
 import app.mirror.data.Seed
 import app.mirror.data.Sky
 import app.mirror.data.Store
@@ -91,5 +92,12 @@ class RenderScreens {
     @Test fun trunkAdd() = shot("22-trunk-add") { it.screen = Screen.TRUNK; it.trunkAdd = setOf("c12"); it.sheet = Sheet.TrunkAdd }
     @Test fun hintHome() = shot("23-hint-home") { }
     @Test fun hintChron() = shot("23-hint-chron") { it.screen = Screen.CHRON }
+    private fun sections(a: App) = a.update { s -> s.copy(
+        mine = listOf(app.mirror.data.Mine('s', "На каждый день", 103), app.mirror.data.Mine('s', "Дальний угол", 222), app.mirror.data.Mine('s', "Лето", 212, 1), app.mirror.data.Mine('w', "В офис", 213, 2)),
+        hidden = setOf("p:MEZZ", "w:5"), shelfNames = listOf("", "полки", ""),
+        items = s.items.mapIndexed { i, x -> when { i % 5 == 0 -> x.copy(section = "Лето"); i % 3 == 0 -> x.copy(section = "На каждый день"); else -> x } }) }
+    @Test fun sectionsTab() = shot("24-sections") { sections(it); it.screen = Screen.WARDROBE; app.mirror.ui.Sieve.section = "На каждый день"; app.mirror.ui.Sieve.quick = app.mirror.ui.Quick.ALL }
+    @Test fun listsMore() = shot("25-lists-more") { sections(it); it.sheet = Sheet.Lists }
+    @Test fun editMany() = shot("26-edit-many") { sections(it); it.update { s -> s.copy(items = s.items.map { x -> if (x.id == "c12") x.withWhens(listOf("2", "3", "~В офис"), s) else x }) }; it.screen = Screen.WARDROBE; it.sheet = Sheet.Edit("c12") }
     @Test fun day() = shot("14-day") { it.screen = Screen.CHRON; it.sheet = Sheet.DayLook(Now.day - 2) }
 }

@@ -25,6 +25,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.mirror.data.Mine
+import app.mirror.data.whenKeys
+import app.mirror.data.withWhens
 import app.mirror.domain.Cat
 import app.mirror.domain.L
 import app.mirror.domain.Place
@@ -42,18 +44,22 @@ fun ico(k: Int) = when {
 /** What the user may pick for an own entry: the extra set first, then the categories, weather and places, then the old house icons. */
 private val CHOOSABLE = (200..223) + (0..22) + listOf(100, 102, 103, 104, 105, 106, 107, 108, 111, 112, 113, 114)
 
-private fun typeWord(t: Char) = when (t) { 'c' -> L("вид вещей", "kind"); 'w' -> L("случай", "occasion"); else -> L("место", "place") }
+/** «+ свой вид вещей», «+ свой случай», «+ своё место», «+ свой отдел» */
+private fun addWord(t: Char) = "+ " + when (t) {
+    'c' -> L("свой вид вещей", "my own kind"); 'w' -> L("свой случай", "my own occasion"); 's' -> L("свой отдел", "my own section"); else -> L("своё место", "my own place")
+}
 
 /** «+ своё»: a name, an icon from the painted set and, for kinds and occasions, which built-in it behaves like. */
 @Composable
 fun MineForm(app: App, type: Char, base0: Int, onDone: (Mine?) -> Unit) {
     var nm by remember { mutableStateOf("") }
-    var ic by remember { mutableStateOf(if (type == 'p') 222 else if (type == 'w') 213 else 200) }
+    var ic by remember { mutableStateOf(when (type) { 'p' -> 222; 'w' -> 213; 's' -> 103; else -> 200 }) }
     var base by remember { mutableStateOf(base0) }
     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
         Field(nm, when (type) {
             'c' -> L("Например, «купальники» или «пижамы»", "e.g. «swimwear» or «pyjamas»")
             'w' -> L("Например, «в офис», «на море», «на лыжи»", "e.g. «office», «beach», «ski trip»")
+            's' -> L("Например, «на каждый день», «дальний угол» или «зима»", "e.g. «every day», «the far corner» or «winter»")
             else -> L("Например, «синяя коробка» или «дача»", "e.g. «blue box» or «the cottage»")
         }) { nm = it.take(28) }
         Caption(L("значок", "icon"))
@@ -99,12 +105,16 @@ fun IconGrid(on: Int, onPick: (Int) -> Unit) {
 /** A list of built-ins, then the user's own, then «+ своё» that unfolds a form in place. */
 @Composable
 private fun <T> ListPicker(app: App, type: Char, builtins: List<T>, icon: (T) -> Int, label: (T) -> String, isOn: (T) -> Boolean,
-                           pick: (T) -> Unit, mineOn: String?, pickMine: (Mine) -> Unit, base0: Int) {
+                           pick: (T) -> Unit, mineOn: String?, pickMine: (Mine) -> Unit, base0: Int, key: (T) -> String = { it.toString() },
+                           mineIsOn: (Mine) -> Boolean = { mineOn == it.name }) {
     var adding by remember { mutableStateOf(false) }
     FlowRow2 {
-        builtins.forEach { b -> IconChoice(icon(b), label(b), mineOn == null && isOn(b)) { pick(b) } }
-        app.s.mine(type).forEach { m -> IconChoice(ico(m.icon), m.name, mineOn == m.name) { pickMine(m) } }
-        if (!adding) Woven("+ " + L("своё", "my own") + " " + typeWord(type), false) { adding = true }
+        builtins.forEach { b ->
+            val on = mineOn == null && isOn(b)
+            if (on || !app.s.isHidden(type, key(b))) IconChoice(icon(b), label(b), on) { pick(b) }
+        }
+        app.s.mine(type).forEach { m -> IconChoice(ico(m.icon), m.name, mineIsOn(m)) { pickMine(m) } }
+        if (!adding) Woven(addWord(type), false) { adding = true }
     }
     if (adding) MineForm(app, type, base0) { m -> adding = false; if (m != null) pickMine(m) }
 }
@@ -112,37 +122,104 @@ private fun <T> ListPicker(app: App, type: Char, builtins: List<T>, icon: (T) ->
 @Composable
 fun KindPicker(app: App, cat: Cat, kind: String?, onPick: (Cat, String?) -> Unit) =
     ListPicker(app, 'c', Cat.entries, { Art.icon2[it.icon()] }, { it.label }, { it == cat }, { onPick(it, null) }, kind,
-        { m -> onPick(Cat.entries[m.base.coerceIn(0, Cat.entries.size - 1)], m.name) }, cat.ordinal)
+        { m -> onPick(Cat.entries[m.base.coerceIn(0, Cat.entries.size - 1)], m.name) }, cat.ordinal, key = { it.name })
 
+/** «When to wear» takes several marks: tap to add or take one off; the last one stays. */
 @Composable
-fun WearPicker(app: App, w: Int, wear: String?, onPick: (Int, String?) -> Unit) =
-    ListPicker(app, 'w', Warmth.all, { Art.icon2[warmthIcon(it)] }, { Warmth.label(it) }, { it == w }, { onPick(it, null) }, wear,
-        { m -> onPick(m.base, m.name) }, w)
+fun WearPicker(app: App, keys: List<String>, onChange: (List<String>) -> Unit) {
+    fun toggle(k: String) { if (k in keys) { if (keys.size > 1) onChange(keys - k) } else onChange(keys + k) }
+    Text(L("Можно отметить несколько.", "You can mark several."), style = body(13.sp, C.ink2, italic = true))
+    ListPicker(app, 'w', Warmth.all, { Art.icon2[warmthIcon(it)] }, { Warmth.label(it) }, { it.toString() in keys }, { toggle(it.toString()) }, null,
+        { m -> toggle("~" + m.name) }, keys.firstOrNull()?.toIntOrNull() ?: 2, mineIsOn = { "~" + it.name in keys })
+}
 
 @Composable
 fun PlacePicker(app: App, place: Place, spot: String?, onPick: (Place, String?) -> Unit) =
     ListPicker(app, 'p', Place.entries, { Art.icon2[it.icon] }, { it.label }, { it == place }, { onPick(it, null) }, spot,
-        { m -> onPick(place, m.name) }, 0)
+        { m -> onPick(place, m.name) }, 0, key = { it.name })
 
-/** Settings: the user's own entries of every list, each can be removed; new ones are added right here too. */
+/** The wardrobe section a thing belongs to: none, or one of the user's own. */
+@Composable
+fun SectionPicker(app: App, section: String?, onPick: (String?) -> Unit) =
+    ListPicker(app, 's', listOf(Unit), { Art.icon[3] }, { L("без отдела", "no section") }, { section == null }, { onPick(null) }, section,
+        { m -> onPick(m.name) }, 0)
+
+/** A tape that can be switched off: pale when hidden. */
+@Composable
+private fun Dimmable(text: String, icon: Int, on: Boolean, onClick: () -> Unit) =
+    Woven(text, false, Modifier.graphicsLayer { alpha = if (on) 1f else .42f }, icon = icon, onClick = onClick)
+
+/** Settings: the built-in entries of every list can be hidden, own ones added and removed, sections and shelves arranged. */
 @Composable
 fun MineSettings(app: App) {
     var adding by remember { mutableStateOf<Char?>(null) }
-    listOf('c' to L("Свои виды вещей", "My kinds"), 'w' to L("Свои случаи – когда носить", "My occasions"), 'p' to L("Свои места", "My places")).forEach { (t, title) ->
-        Heading(when (t) { 'c' -> Art.icon[0]; 'w' -> Art.icon2[6]; else -> Art.icon2[13] }, title)
-        val ms = app.s.mine(t)
-        if (ms.isNotEmpty()) Text(L("Нажми, чтобы убрать: вещи вернутся к обычному значению.", "Tap to remove: things go back to the built-in value."), style = body(13.sp, C.ink2, italic = true))
-        FlowRow2 {
-            ms.forEach { m ->
-                Woven(m.name + "  ×", false, icon = ico(m.icon)) {
-                    app.update { st -> st.copy(mine = st.mine - m, items = st.items.map { x ->
-                        when (t) { 'c' -> if (x.kind == m.name) x.copy(kind = null) else x; 'w' -> if (x.wear == m.name) x.copy(wear = null) else x; else -> if (x.spot == m.name) x.copy(spot = null) else x }
-                    }) }
-                    app.toast(L("«${m.name}» убрано", "«${m.name}» removed"))
-                }
+    val st = app.s
+    fun hide(t: Char, key: String) = app.update { s -> val k = "$t:$key"; s.copy(hidden = if (k in s.hidden) s.hidden - k else s.hidden + k) }
+    fun remove(t: Char, m: Mine) {
+        app.update { s -> s.copy(mine = s.mine - m, items = s.items.map { x ->
+            when (t) {
+                'c' -> if (x.kind == m.name) x.copy(kind = null) else x
+                'w' -> if ("~" + m.name in x.whenKeys) x.copy(wear = null).withWhens((x.whenKeys - ("~" + m.name)).ifEmpty { listOf(m.base.toString()) }, s) else x
+                's' -> if (x.section == m.name) x.copy(section = null) else x
+                else -> if (x.spot == m.name) x.copy(spot = null) else x
             }
-            if (adding != t) Woven("+ " + L("добавить", "add"), false) { adding = t }
+        }) }
+        app.toast(L("«${m.name}» убрано", "«${m.name}» removed"))
+    }
+    Text(L("Бледные пункты скрыты: их не будет при добавлении вещи и в «подобрать». Нажми, чтобы скрыть или вернуть. Свои убираются крестиком.",
+        "Pale entries are hidden from adding a thing and «sort out». Tap to hide or bring back. Your own go with the cross."), style = body(13.sp, C.ink2, italic = true))
+    listOf('c' to L("Виды вещей", "Kinds"), 'w' to L("Когда носить", "When to wear"), 'p' to L("Места", "Places")).forEach { (t, title) ->
+        Heading(when (t) { 'c' -> Art.icon[0]; 'w' -> Art.icon2[6]; else -> Art.icon2[13] }, title)
+        FlowRow2 {
+            when (t) {
+                'c' -> Cat.entries.forEach { c -> Dimmable(c.label, Art.icon2[c.icon()], !st.isHidden(t, c.name)) { hide(t, c.name) } }
+                'w' -> Warmth.all.forEach { k -> Dimmable(Warmth.label(k), Art.icon2[warmthIcon(k)], !st.isHidden(t, k.toString())) { hide(t, k.toString()) } }
+                else -> Place.entries.forEach { p -> Dimmable(p.label, Art.icon2[p.icon], !st.isHidden(t, p.name)) { hide(t, p.name) } }
+            }
+            st.mine(t).forEach { m -> Woven(m.name + "  ×", true, icon = ico(m.icon)) { remove(t, m) } }
+            if (adding != t) Woven(addWord(t), false) { adding = t }
         }
         if (adding == t) MineForm(app, t, if (t == 'w') 2 else 1) { adding = null }
     }
+    // sections: tabs above the shelves
+    Heading(Art.icon[3], L("Отделы шкафа", "Wardrobe sections"))
+    Text(L("Отдел – вкладка над полками: «на каждый день», «дальний угол», «зима». Бледный отдел спрятан до своего сезона: его вещи не видны, пока не откроешь вкладку.",
+        "A section is a tab above the shelves: «every day», «the far corner», «winter». A pale section waits for its season: its things stay out of sight until you open its tab."), style = body(13.sp, C.ink2, italic = true))
+    FlowRow2 {
+        st.mine('s').forEach { m ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Dimmable(m.name, ico(m.icon), m.base != 1) { app.update { s -> s.copy(mine = s.mine.map { x -> if (x == m) x.copy(base = if (x.base == 1) 0 else 1) else x }) } }
+                Text("×", style = display(24.sp, C.lacquer), modifier = Modifier.tap { remove('s', m) }.padding(horizontal = 6.dp))
+            }
+        }
+        if (adding != 's') Woven(addWord('s'), false) { adding = 's' }
+    }
+    if (adding == 's') MineForm(app, 's', 0) { adding = null }
+    // shelves: which kind lies on which of the three rows, and what the rows are called
+    Heading(Art.icon[0], L("Полки", "Shelves"))
+    Text(L("Нажми вид вещей, потом «сюда» у нужной полки. Полку можно переименовать.", "Tap a kind, then «here» at the shelf it should go to. Rename a shelf if you like."), style = body(13.sp, C.ink2, italic = true))
+    val kinds = Cat.entries.filter { !st.isHidden('c', it.name) }.map { it.name to (it.label to Art.icon2[it.icon()]) } +
+        st.mine('c').map { "~" + it.name to (it.name to ico(it.icon)) }
+    var moving by remember { mutableStateOf<String?>(null) }
+    (0..2).forEach { row ->
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) {
+                Field(st.shelfNames.getOrNull(row) ?: "", shelfName(st, row)) { v ->
+                    app.update { s -> s.copy(shelfNames = List(3) { i -> if (i == row) v.take(24) else s.shelfNames.getOrNull(i) ?: "" }) }
+                }
+            }
+            val m = moving
+            if (m != null && st.rowOfKey(m) != row) { HGap(8.dp); Kraft(L("сюда", "here"), small = true) { app.update { s -> s.copy(shelf = s.shelf + (m to row)) }; moving = null } }
+        }
+        FlowRow2 {
+            kinds.filter { (k, _) -> st.rowOfKey(k) == row }.forEach { (k, li) ->
+                Woven(li.first, moving == k, icon = li.second) { moving = if (moving == k) null else k }
+            }
+        }
+    }
+}
+
+/** The name on a row's brass holder: the user's own, or the built-in one. */
+fun shelfName(s: app.mirror.data.State, row: Int) = s.shelfNames.getOrNull(row)?.trim()?.ifEmpty { null } ?: when (row) {
+    0 -> L("на плечиках", "hanging"); 1 -> L("сложено", "folded"); else -> L("обувь и мелочи", "shoes & small things")
 }

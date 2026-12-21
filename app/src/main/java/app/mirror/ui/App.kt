@@ -62,14 +62,14 @@ class App(val store: Store, val scope: CoroutineScope, val camera: () -> Unit = 
     var busy by mutableStateOf<String?>(null)
     /** the last tag choices: the next photo in a row starts from them */
     var lastCat by mutableStateOf<app.mirror.domain.Cat?>(null)
-    var lastW by mutableStateOf<Int?>(null)
+    var lastWhens by mutableStateOf<List<String>?>(null)
+    var lastSection by mutableStateOf<String?>(null)
     var lastPlace by mutableStateOf<app.mirror.domain.Place?>(null)
     var lastSpot by mutableStateOf<String?>(null)
     var lastKind by mutableStateOf<String?>(null)
     /** the trunk: things added by hand and suggestions taken out, kept while sheets come and go */
     var trunkAdd by mutableStateOf<Set<String>>(emptySet())
     var trunkOut by mutableStateOf<Set<String>>(emptySet())
-    var lastWear by mutableStateOf<String?>(null)
     var lineIdx = 0
     private var toastJob: Job? = null
 

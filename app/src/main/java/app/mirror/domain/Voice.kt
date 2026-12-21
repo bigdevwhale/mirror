@@ -103,7 +103,7 @@ object Voice {
         val w = f.wearsOf(it.id).size
         return when {
             f.dust(it) > 0 -> Line(Mood.JEALOUS, L("${it.title} ${if (it.g == 'p') "ждут" else "ждёт"} тебя ${days(f.idle(it))}. Наденешь – спасёшь от моли.", "The ${it.low()} has waited ${days(f.idle(it))} for you. Wear it and save it from the moths."))
-            !fits(it) -> Line(Mood.CALM, L("Не по погоде. Пусть ${if (it.g == 'p') "отдыхают" else "отдыхает"} до своего сезона: ${Warmth.label(it.w)}.", "Not for this weather. Let it rest till its season: ${Warmth.label(it.w)}."))
+            !fits(it) -> Line(Mood.CALM, L("Не по погоде. Пусть ${if (it.g == 'p') "отдыхают" else "отдыхает"} до своего сезона: ${s.wearLabel(it)}.", "Not for this weather. Let it rest till its season: ${s.wearLabel(it)}."))
             w > 40 -> Line(Mood.ADMIRE, L("$w выходов – я ${pron(it)} уже узнаю по шагам.", "$w outings – I know ${pron(it)} by the footsteps."))
             Now.day - it.added < 45 -> Line(Mood.CALM, L("Новенькое. Посмотрим, задержится ли.", "Brand new. We'll see if it stays."))
             else -> Line(Mood.CALM, L("Хорошая вещь. Я ${pron(it)} помню.", "A good thing. I remember ${pron(it)}."))

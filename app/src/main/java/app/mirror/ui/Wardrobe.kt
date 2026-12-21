@@ -50,6 +50,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.border
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
@@ -63,6 +65,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.mirror.data.Item
+import app.mirror.data.withWhens
+import app.mirror.data.whenKeys
 import app.mirror.data.Status
 import app.mirror.domain.Cat
 import app.mirror.domain.L
@@ -89,9 +93,11 @@ object Sieve {
     /** search by name: when typed, it looks through the whole wardrobe */
     var q by mutableStateOf("")
     var searching by mutableStateOf(false)
+    /** an open wardrobe section (its tab above the shelves), or null for the usual view */
+    var section by mutableStateOf<String?>(null)
     val count get() = (if (quick != Quick.ALL) 1 else 0) + cats.size + warm.size + places.size
-    fun pass(it: Item) = (cats.isEmpty() || it.kindKey in cats) && (warm.isEmpty() || it.wearKey in warm) && (places.isEmpty() || it.where in places)
-    fun clear() { quick = Quick.ALL; cats = emptySet(); warm = emptySet(); places = emptySet() }
+    fun pass(it: Item) = (cats.isEmpty() || it.kindKey in cats) && (warm.isEmpty() || it.whenKeys.any { k -> k in warm }) && (places.isEmpty() || it.where in places)
+    fun clear() { quick = Quick.ALL; cats = emptySet(); warm = emptySet(); places = emptySet(); section = null }
     fun label(k: Quick, f: app.mirror.domain.Facts) = when (k) {
         Quick.SEASON -> L("по погоде", "for the weather"); Quick.FORGOT -> L("забытые · ${f.forgotten.size}", "forgotten · ${f.forgotten.size}")
         Quick.OFF -> L("не по сезону", "off-season"); Quick.AWAY -> L("в стирке и у друзей", "washing & lent"); Quick.ALL -> L("все вещи", "everything")
@@ -103,7 +109,10 @@ object Sieve {
     fun found(s: app.mirror.data.State, f: app.mirror.domain.Facts): List<Item> {
         val t = q.trim()
         if (t.isNotEmpty()) return f.live.filter { it.title.contains(t, true) || s.kindLabel(it).contains(t, true) || s.wearLabel(it).contains(t, true) || (it.spot ?: it.place.label).contains(t, true) }
-        return apply(quick, f).filter { pass(it) }
+        val sec = section
+        // a section «not now» keeps its things out of the usual view; its own tab or «everything» shows them
+        val away = if (sec == null && quick != Quick.ALL) s.awaySections else emptySet()
+        return apply(quick, f).filter { pass(it) && (sec == null || it.section == sec) && it.section !in away }
     }
     fun placeName(s: app.mirror.data.State, key: String) = if (key.startsWith("~")) key.drop(1) else Place.valueOf(key).label
     fun placeIcon(s: app.mirror.data.State, key: String) = if (key.startsWith("~")) ico(s.mine('p', key.drop(1))?.icon ?: 22) else Art.icon2[Place.valueOf(key).icon]
@@ -124,7 +133,11 @@ fun WardrobeScreen(app: App) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(L("Шкаф", "Wardrobe"), style = display(if (Lang.ru) 34.sp else 27.sp, C.cream), maxLines = 1, softWrap = false)
-                    Text(plural(live.size, "вещь", "вещи", "вещей", "thing", "things"), style = body(14.sp, C.cream, italic = true), maxLines = 1)
+                    // when a selection hides some things, say how many are shown, and offer them all back
+                    val shown = Sieve.found(s, f).size
+                    if (shown < live.size) Text(L("$shown из ${live.size} · показать все", "$shown of ${live.size} · show all"), style = body(14.sp, C.cream, italic = true), maxLines = 1,
+                        modifier = Modifier.tap { Sieve.clear(); Sieve.q = ""; Sieve.searching = false })
+                    else Text(plural(live.size, "вещь", "вещи", "вещей", "thing", "things"), style = body(14.sp, C.cream, italic = true), maxLines = 1)
                 }
                 Kraft(L("разбор", "clear-out"), small = true) { declutter(app) }
                 HGap(8.dp)
@@ -135,9 +148,11 @@ fun WardrobeScreen(app: App) {
         }
         val show = Sieve.found(s, f)
         val ord = compareByDescending<Item> { f.dust(it) }.thenBy { f.idle(it) }
-        val hang = show.filter { it.cat == Cat.OUTER || it.cat == Cat.DRESS || (it.cat == Cat.TOP && it.w >= 2) }.sortedWith(ord)
-        val shelf1 = show.filter { it.cat == Cat.TOP && it.w < 2 }.sortedWith(ord) + show.filter { it.cat == Cat.BOTTOM }.sortedWith(ord)
-        val shelf2 = show.filter { it.cat == Cat.SHOES }.sortedWith(ord) + show.filter { it.cat == Cat.ACC }.sortedWith(ord)
+        // each kind lies on its row (the user can move kinds between rows in «my lists»); inside a row, by kind
+        val byKind = compareBy<Item> { it.cat.ordinal }.thenBy { it.kind ?: "" }.then(ord)
+        val hang = show.filter { s.rowOf(it) == 0 }.sortedWith(byKind)
+        val shelf1 = show.filter { s.rowOf(it) == 1 }.sortedWith(byKind)
+        val shelf2 = show.filter { s.rowOf(it) == 2 }.sortedWith(byKind)
         if (live.isEmpty()) {
             Card(tilt = -1.2f, modifier = Modifier.align(Alignment.Center).padding(horizontal = 40.dp)) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -155,12 +170,14 @@ fun WardrobeScreen(app: App) {
             }
         }
         // the rail, then two shelves: rows sit on the painted wood
-        Shelf(app, hang, Modifier.offset(y = H * .176f).height(H * .29f), hanging = true, header = L("на плечиках · ", "hanging · ") + hang.size)
+        Shelf(app, hang, Modifier.offset(y = H * .176f).height(H * .29f), hanging = true, header = shelfName(s, 0) + " · " + hang.size)
         Shelf(app, shelf1, Modifier.offset(y = H * .574f - 118.dp).height(118.dp), hanging = false)
         Shelf(app, shelf2, Modifier.offset(y = H * .786f - 92.dp).height(92.dp), hanging = false, small = true)
+        // the user's sections: tabs in the free strip under the bottom board, above the drawers
+        SectionTabs(app, Modifier.align(Alignment.BottomStart).navigationBarsPadding().padding(start = 14.dp, bottom = 90.dp))
         // brass holders on the front edge of each board name what lies there
-        Holder(L("сложено · ", "folded · ") + shelf1.size, Modifier.align(Alignment.TopStart).offset(x = 14.dp, y = H * .584f), icon = Art.icon2[1])
-        Holder(L("обувь и мелочи · ", "shoes & small things · ") + shelf2.size, Modifier.align(Alignment.TopStart).offset(x = 14.dp, y = H * .797f), icon = Art.icon2[4])
+        Holder(shelfName(s, 1) + " · " + shelf1.size, Modifier.align(Alignment.TopStart).offset(x = 14.dp, y = H * .584f), icon = Art.icon2[1])
+        Holder(shelfName(s, 2) + " · " + shelf2.size, Modifier.align(Alignment.TopStart).offset(x = 14.dp, y = H * .797f), icon = Art.icon2[4])
     }
 }
 
@@ -234,6 +251,30 @@ private fun FilterRow(app: App) {
     }
 }
 
+/** The user's sections as slim card-index tabs: «весь шкаф» and one tab each; a section «not now» is pale until opened. */
+@Composable
+private fun SectionTabs(app: App, modifier: Modifier) {
+    val ms = app.s.mine('s')
+    if (ms.isEmpty()) return
+    Row(modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        @Composable fun Tab(text: String, icon: Int?, on: Boolean, pale: Boolean, onClick: () -> Unit) =
+            Row(Modifier.tap(onClick).graphicsLayer { alpha = if (pale && !on) .55f else 1f }.height(32.dp)
+                .background(if (on) C.cream else C.cream.copy(alpha = .78f), androidx.compose.foundation.shape.RoundedCornerShape(9.dp))
+                .border(if (on) 2.dp else 1.dp, C.brass, androidx.compose.foundation.shape.RoundedCornerShape(9.dp))
+                .padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (icon != null) { Image(painterResource(icon), null, Modifier.size(20.dp)); HGap(4.dp) }
+                Text(text, style = body(14.sp, if (on) C.lacquer else C.ink).copy(fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal), maxLines = 1)
+            }
+        Tab(L("весь шкаф", "all"), null, Sieve.section == null, false) { Sieve.section = null }
+        ms.forEach { m ->
+            val on = Sieve.section == m.name
+            // opening a section shows all of it, whatever the weather
+            Tab(m.name, ico(m.icon), on, m.base == 1) { if (on) Sieve.section = null else { Sieve.section = m.name; Sieve.quick = Quick.ALL } }
+        }
+        HGap(16.dp)
+    }
+}
+
 /* ---------------- the hang tag of a thing ---------------- */
 
 @Composable
@@ -257,7 +298,7 @@ fun ThingTag(app: App, id: String) {
                     Image(painterResource(ico(s.kindIcon(it))), null, Modifier.size(22.dp)); HGap(3.dp)
                     Text(s.kindLabel(it).lowercase(), style = body(15.sp, C.kraftInk), maxLines = 1); HGap(10.dp)
                     Image(painterResource(ico(s.wearIcon(it))), null, Modifier.size(22.dp)); HGap(3.dp)
-                    Text(s.wearLabel(it).lowercase(), style = body(15.sp, C.kraftInk), maxLines = 1)
+                    Text(s.wearLabel(it).substringBefore(", ").lowercase() + (if (it.whenKeys.size > 1) " +${it.whenKeys.size - 1}" else ""), style = body(15.sp, C.kraftInk), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f, false))
                 }
                 Gap(4.dp)
                 // where it lies (or where it is now): the point of the app after a long winter
@@ -354,19 +395,20 @@ fun AddFromSheet(app: App) {
 fun AddSheet(app: App, d: Draft) {
     var name by remember { mutableStateOf("") }
     var cat by remember { mutableStateOf(app.lastCat ?: Cat.TOP) }
-    var w by remember { mutableStateOf(app.lastW ?: Now.need.coerceIn(0, 5)) }
+    var whens by remember { mutableStateOf(app.lastWhens ?: listOf(Now.need.coerceIn(0, 5).toString())) }
+    var section by remember { mutableStateOf(app.lastSection) }
     var price by remember { mutableStateOf("") }
     var place by remember { mutableStateOf(app.lastPlace ?: if (Now.need >= 3) Place.HALL else Place.WARDROBE) }
     var spot by remember { mutableStateOf(app.lastSpot) }
     var kind by remember { mutableStateOf(app.lastKind) }
-    var wear by remember { mutableStateOf(app.lastWear) }
     val probe = remember(d.file) { Item("draft", "", Cat.TOP, 0, Fam.GREY, photo = d.file, added = Now.day) }
     val more = d.n < d.of
     fun hang() {
         val nm = name.trim().ifEmpty { kind ?: when (cat) { Cat.OUTER -> L("Куртка", "Jacket"); Cat.TOP -> L("Кофта", "Top"); Cat.BOTTOM -> L("Брюки", "Trousers"); Cat.DRESS -> L("Платье", "Dress"); Cat.SHOES -> L("Обувь", "Shoes"); Cat.ACC -> L("Аксессуар", "Accessory") } }
-        val item = Item("u${System.currentTimeMillis()}", nm, cat, w, Fam.of(d.color), 'f', price.toIntOrNull() ?: 0, 0xFF000000 or d.color.toLong(), photo = d.file, added = Now.day, place = place, spot = spot, kind = kind, wear = wear)
+        val item = Item("u${System.currentTimeMillis()}", nm, cat, 2, Fam.of(d.color), 'f', price.toIntOrNull() ?: 0, 0xFF000000 or d.color.toLong(), photo = d.file, added = Now.day, place = place, spot = spot, kind = kind, section = section)
+            .withWhens(whens, app.s)
         app.update { it.copy(items = it.items + item, shine = it.shine + 2) }
-        app.lastCat = cat; app.lastW = w; app.lastPlace = place; app.lastSpot = spot; app.lastKind = kind; app.lastWear = wear
+        app.lastCat = cat; app.lastWhens = whens; app.lastPlace = place; app.lastSpot = spot; app.lastKind = kind; app.lastSection = section
     }
     PaperSheet(maxHeight = 780.dp, footer = {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -401,9 +443,13 @@ fun AddSheet(app: App, d: Draft) {
         Heading(Art.icon[0], L("Что это", "What it is"))
         KindPicker(app, cat, kind) { c, k -> cat = c; kind = k }
         Heading(Art.icon2[6], L("Когда носить", "When to wear"))
-        WearPicker(app, w, wear) { x, k -> w = x; wear = k }
+        WearPicker(app, whens) { whens = it }
         Heading(Art.icon2[13], L("Где будет лежать", "Where it will be kept"))
         PlacePicker(app, place, spot) { p, sp -> place = p; spot = sp }
+        if (app.s.mine('s').isNotEmpty()) {
+            Heading(Art.icon[3], L("Отдел шкафа", "Wardrobe section"))
+            SectionPicker(app, section) { section = it }
+        }
     }
 }
 
@@ -418,18 +464,18 @@ fun EditSheet(app: App, id: String) {
     val it = app.s.item(id) ?: return
     var name by remember { mutableStateOf(it.title) }
     var cat by remember { mutableStateOf(it.cat) }
-    var w by remember { mutableStateOf(it.w) }
+    var whens by remember { mutableStateOf(it.whenKeys) }
+    var section by remember { mutableStateOf(it.section) }
     var price by remember { mutableStateOf(if (it.price > 0) it.price.toString() else "") }
     var place by remember { mutableStateOf(it.place) }
     var spot by remember { mutableStateOf(it.spot) }
     var kind by remember { mutableStateOf(it.kind) }
-    var wear by remember { mutableStateOf(it.wear) }
     var rot by remember { mutableStateOf(it.rot) }
     var zoom by remember { mutableStateOf(it.zoom) }
     PaperSheet(maxHeight = 780.dp, footer = {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Lacquer(L("сохранить", "save")) {
-                app.update { st -> st.copy(items = st.items.map { x -> if (x.id == id) x.copy(name = name.trim().ifEmpty { x.name }, cat = cat, w = w, price = price.toIntOrNull() ?: 0, place = place, spot = spot, kind = kind, wear = wear, rot = rot, zoom = zoom) else x }) }
+                app.update { st -> st.copy(items = st.items.map { x -> if (x.id == id) x.copy(name = name.trim().ifEmpty { x.name }, cat = cat, price = price.toIntOrNull() ?: 0, place = place, spot = spot, kind = kind, rot = rot, zoom = zoom, section = section).withWhens(whens, st) else x }) }
                 app.replace(Sheet.Thing(id))
             }
             HGap(16.dp)
@@ -469,7 +515,9 @@ fun EditSheet(app: App, id: String) {
         Heading(Art.icon[0], L("Что это", "What it is"))
         KindPicker(app, cat, kind) { c, k -> cat = c; kind = k }
         Heading(Art.icon2[6], L("Когда носить", "When to wear"))
-        WearPicker(app, w, wear) { x, k -> w = x; wear = k }
+        WearPicker(app, whens) { whens = it }
+        Heading(Art.icon[3], L("Отдел шкафа", "Wardrobe section"))
+        SectionPicker(app, section) { section = it }
         Gap(8.dp); Caption(L("цена, ₽", "price"))
         Field(price, L("Цена, ₽", "Price"), numeric = true) { price = it.filter { c -> c.isDigit() }.take(7) }
     }
@@ -567,7 +615,7 @@ fun SieveSheet(app: App) {
         Heading(Art.icon2[6], L("Когда носить", "When to wear"))
         FlowRow2 {
             (Warmth.all.map { it.toString() } + st.mine('w').map { "~" + it.name }).forEach { key ->
-                val k = n { it.wearKey == key }
+                val k = n { key in it.whenKeys }
                 if (k > 0 || key in Sieve.warm) IconChoice(Sieve.wearIcon(st, key), Sieve.wearName(key) + " · " + k, key in Sieve.warm) { Sieve.warm = Sieve.warm.toggle(key) }
             }
         }
