@@ -215,7 +215,13 @@ fun State.nextGem(): Int? { val f = Facts(this); return GEMS.indices.firstOrNull
 
 fun State.setGem(k: Int) = copy(gems = gems + (k to Now.day), newGem = k, shine = shine + 25)
 
-fun State.hangPortrait(day: Int) = copy(portraits = portraits + Portrait(day, days[day]?.items ?: emptyList(), portraits.size % 6), shine = shine + 15)
+/** The portrait of [day]'s week. A second choice replaces the first in the same frame; the shine is paid once a week. */
+fun State.hangPortrait(day: Int): State {
+    val look = days[day]?.items ?: emptyList()
+    val k = portraits.indexOfFirst { weekStart(it.day) == weekStart(day) }
+    return if (k < 0) copy(portraits = portraits + Portrait(day, look, portraits.size % 6), shine = shine + 15)
+    else copy(portraits = portraits.mapIndexed { i, p -> if (i == k) p.copy(day = day, items = look) else p })
+}
 
 /** Things back from the wash on their own after two days. */
 fun State.tidy(): State = copy(items = items.map { if (it.status == Status.WASH && (it.washSince ?: Now.day) <= Now.day - 2) it.copy(status = Status.IN, washSince = null) else it })

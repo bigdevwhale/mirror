@@ -6,6 +6,17 @@ line "<!-- tg", then 2-4 short lines in Russian for users (what is new, what is 
 then close it like any HTML comment. The release notes carry it, and the chat bot posts those lines.
 -->
 
+## [1.1.1] - 2026-12-23
+
+- While you pick what you wear, every thing in the mirror shows its own photo: a skirt no longer repeats the sweater picked before it.
+- The look of the week can be swapped until the week ends: tap its portrait in the gallery and pick another day.
+
+<!-- tg
+«Свет мой зеркальце» 1.1.1.
+Когда выбираешь, что на тебе сегодня, каждая вещь в зеркале показывает своё фото: юбка больше не превращается во второй свитер.
+Образ недели можно сменить, пока неделя не кончилась: нажми на портрет в галерее и выбери другой день.
+-->
+
 ## [1.1.0] - 2026-12-21
 
 - The wardrobe header says how many things are shown out of all («25 of 36 · show all») when a selection hides some; a tap shows everything.

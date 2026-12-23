@@ -101,11 +101,16 @@ fun Modifier.tap(onClick: () -> Unit) = this.clickable(interactionSource = Mutab
 
 private val cache = HashMap<String, ImageBitmap>()
 
+/** A photo from things/. Keyed by its file: a slot that changes hands must not keep the previous photo. */
+@Composable
+private fun photo(path: String): androidx.compose.ui.graphics.ImageBitmap? = androidx.compose.runtime.key(path) {
+    val bmp by produceState(cache[path], path) { if (value == null) value = withContext(Dispatchers.IO) { BitmapFactory.decodeFile(path)?.asImageBitmap() }?.also { cache[path] = it } }
+    bmp
+}
+
 @Composable
 fun FilePic(name: String, modifier: Modifier = Modifier, scale: ContentScale = ContentScale.Crop) {
-    val path = File(LocalFiles.current, name).path
-    val bmp by produceState(cache[path], path) { if (value == null) value = withContext(Dispatchers.IO) { BitmapFactory.decodeFile(path)?.asImageBitmap() }?.also { cache[path] = it } }
-    bmp?.let { Image(it, null, modifier, contentScale = scale) }
+    photo(File(LocalFiles.current, name).path)?.let { Image(it, null, modifier, contentScale = scale) }
 }
 
 @Composable
@@ -127,9 +132,7 @@ fun ThingPic(item: Item?, modifier: Modifier = Modifier, sepia: Boolean = false,
         return
     }
     if (item.photo != null) {
-        val path = File(LocalFiles.current, item.photo).path
-        val bmp by produceState(cache[path], path) { if (value == null) value = withContext(Dispatchers.IO) { BitmapFactory.decodeFile(path)?.asImageBitmap() }?.also { cache[path] = it } }
-        bmp?.let { Image(it, null, modifier, alignment = align, contentScale = ContentScale.Fit, colorFilter = filter) }
+        photo(File(LocalFiles.current, item.photo).path)?.let { Image(it, null, modifier, alignment = align, contentScale = ContentScale.Fit, colorFilter = filter) }
     } else if (item.art >= 0) Image(painterResource(Art.cloth[item.art]), null, modifier, alignment = align, contentScale = ContentScale.Fit, colorFilter = filter)
 }
 

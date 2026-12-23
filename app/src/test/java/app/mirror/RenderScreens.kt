@@ -13,7 +13,9 @@ import app.mirror.data.Store
 import app.mirror.domain.Lang
 import app.mirror.domain.Now
 import app.mirror.domain.Season
+import app.mirror.domain.hangPortrait
 import app.mirror.domain.show
+import app.mirror.domain.weekStart
 import app.mirror.ui.App
 import app.mirror.ui.LocalFiles
 import app.mirror.ui.MirrorTheme
@@ -99,5 +101,7 @@ class RenderScreens {
     @Test fun sectionsTab() = shot("24-sections") { sections(it); it.screen = Screen.WARDROBE; app.mirror.ui.Sieve.section = "На каждый день"; app.mirror.ui.Sieve.quick = app.mirror.ui.Quick.ALL }
     @Test fun listsMore() = shot("25-lists-more") { sections(it); it.sheet = Sheet.Lists }
     @Test fun editMany() = shot("26-edit-many") { sections(it); it.update { s -> s.copy(items = s.items.map { x -> if (x.id == "c12") x.withWhens(listOf("2", "3", "~В офис"), s) else x }) }; it.screen = Screen.WARDROBE; it.sheet = Sheet.Edit("c12") }
+    @Test fun portraitDay() = shot("27-portrait-day") { it.screen = Screen.GALLERY; galleryTab = 0; it.update { s -> s.hangPortrait(s.days.keys.filter { d -> d in weekStart(Now.day)..Now.day }.max()) }; it.sheet = Sheet.DayLook(it.s.portraits.last().day) }
+    @Test fun portraitSwap() = shot("28-portrait-swap") { it.screen = Screen.GALLERY; galleryTab = 0; it.update { s -> s.hangPortrait(s.days.keys.filter { d -> d in weekStart(Now.day)..Now.day }.max()) }; it.sheet = Sheet.Portrait }
     @Test fun day() = shot("14-day") { it.screen = Screen.CHRON; it.sheet = Sheet.DayLook(Now.day - 2) }
 }

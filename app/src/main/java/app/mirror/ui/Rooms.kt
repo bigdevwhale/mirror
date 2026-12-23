@@ -59,6 +59,7 @@ import app.mirror.domain.Now
 import app.mirror.domain.Voice
 import app.mirror.domain.date
 import app.mirror.domain.fits
+import app.mirror.domain.hangPortrait
 import app.mirror.domain.need
 import app.mirror.domain.plural
 import app.mirror.domain.weekStart
@@ -213,6 +214,11 @@ fun DaySheet(app: App, key: Int) {
             else if (key == Now.day) Lacquer(L("отметить, что на мне", "mark what I wear"), Modifier.weight(1f), small = true) { app.close(); app.pick() }
             if (key == Now.day) { HGap(10.dp); Kraft(if (me == null) L("сфотографироваться", "take a photo") else L("переснять", "retake"), small = true) { app.close(); app.selfie() } }
         }
+        // the portrait of this week can still be swapped
+        if (weekStart(key) == weekStart(Now.day) && s.portraits.any { it.day == key }) {
+            Gap(12.dp)
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { Stitched(L("выбрать другой образ недели", "pick another look of the week")) { app.replace(Sheet.Portrait) } }
+        }
     }
 }
 
@@ -284,14 +290,18 @@ fun PortraitSheet(app: App) {
     val s = app.s
     val ws = weekStart(Now.day)
     val keys = (0 until 7).map { ws + it }.filter { it <= Now.day && s.days.containsKey(it) }
-    var sel by remember { mutableIntStateOf(keys.lastOrNull() ?: -1) }
+    val hung = s.portraits.firstOrNull { weekStart(it.day) == ws }
+    var sel by remember { mutableIntStateOf(hung?.day?.takeIf { it in keys } ?: keys.lastOrNull() ?: -1) }
     PaperSheet {
         Text(L("Кто на свете всех милее?", "Who is the fairest of all?"), style = display(28.sp))
-        Text(L("Выбери образ недели – зеркальце повесит портрет.", "Pick the look of the week – the mirror hangs the portrait."), style = body(14.sp, C.ink2, italic = true))
+        Text(if (hung == null) L("Выбери образ недели – зеркальце повесит портрет.", "Pick the look of the week – the mirror hangs the portrait.")
+            else L("До конца недели портрет можно сменить.", "You can swap the portrait until the week ends."), style = body(14.sp, C.ink2, italic = true))
         Gap(10.dp)
         if (keys.isEmpty()) Text(L("На этой неделе зеркальцу ещё нечего вспомнить.", "The mirror has nothing to remember this week yet."), style = voice(18.sp))
         else {
-            Row(Modifier.fillMaxWidth().horizontalScroll2(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // opens at the chosen day, not at Monday
+            val at = with(androidx.compose.ui.platform.LocalDensity.current) { (keys.indexOf(sel).coerceAtLeast(0) * 118).dp.roundToPx() }
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState(at)), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 keys.forEach { k ->
                     Column(Modifier.width(110.dp).then(if (k == sel) Modifier.dashedBorder(C.thread) else Modifier).tap { sel = k }.padding(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         LookView(s, s.days[k]!!.items, Modifier.size(96.dp, 120.dp))
@@ -300,9 +310,10 @@ fun PortraitSheet(app: App) {
                 }
             }
             Gap(14.dp)
-            Lacquer(L("повесить портрет", "hang the portrait"), Modifier.fillMaxWidth()) {
-                app.update { it.copy(portraits = it.portraits + Portrait(sel, it.days[sel]?.items ?: emptyList(), it.portraits.size % 6), shine = it.shine + 15) }
-                app.close(); app.toast(L("Всех милее – ты. +15 блеска", "The fairest is you. +15 shine")); app.checkGems()
+            Lacquer(if (hung == null) L("повесить портрет", "hang the portrait") else L("сменить портрет", "swap the portrait"), Modifier.fillMaxWidth()) {
+                app.update { it.hangPortrait(sel) }
+                app.close()
+                app.toast(if (hung == null) L("Всех милее – ты. +15 блеска", "The fairest is you. +15 shine") else L("Портрет сменён", "Portrait swapped")); app.checkGems()
             }
         }
     }
