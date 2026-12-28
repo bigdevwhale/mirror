@@ -53,6 +53,7 @@ fun Sheets(app: App) {
         is Sheet.Add -> androidx.compose.runtime.key(sh.draft.file) { AddSheet(app, sh.draft) }
         Sheet.Settings -> SettingsSheet(app)
         Sheet.Portrait -> PortraitSheet(app)
+        is Sheet.Selfie -> SelfieSheet(app, sh.day)
         Sheet.Hello -> HelloSheet(app)
         Sheet.Sieve -> SieveSheet(app)
         Sheet.Lists -> ListsSheet(app)
@@ -90,7 +91,7 @@ private fun ReceiptSheet(app: App, r: Sheet.Receipt) {
         }
         Gap(10.dp)
         Lacquer(L("спасибо, зеркальце", "thank you, mirror")) { app.close() }
-        if (app.s.selfies[r.day] == null) { Gap(4.dp); Stitched(L("сфотографироваться в этом", "take a photo in it"), color = C.cream) { app.close(); app.selfie() } }
+        if (app.s.selfies[r.day] == null) { Gap(4.dp); Stitched(L("сфотографироваться в этом", "take a photo in it"), color = C.cream) { app.replace(Sheet.Selfie(r.day)) } }
     }
 }
 

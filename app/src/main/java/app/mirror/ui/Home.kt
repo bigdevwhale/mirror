@@ -66,6 +66,10 @@ import app.mirror.domain.fits
 import app.mirror.domain.wishOf
 import app.mirror.domain.plural
 import app.mirror.domain.icon
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.ui.platform.LocalDensity
 import kotlin.random.Random
 
 @Composable
@@ -91,7 +95,9 @@ fun HomeScreen(app: App) {
 
         if (!picking) Dresser(app, Modifier.align(Alignment.TopCenter).offset(y = H * .655f).fillMaxWidth().padding(horizontal = 14.dp))
         AnimatedVisibility(picking, Modifier.align(Alignment.BottomCenter), enter = slideInVertically(tween(400)) { it }, exit = slideOutVertically(tween(300)) { it }) {
-            Picker(app, Modifier.height(H * .47f))
+            // typing a name: the panel stands on the keyboard and gives up some height
+            val typing = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+            Picker(app, Modifier.imePadding().height(if (typing) H * .4f else H * .47f))
         }
     }
 }
@@ -114,7 +120,7 @@ private fun TopBar(app: App, modifier: Modifier) {
                 }
                 HGap(6.dp)
                 // a photo of yourself for the diary
-                Image(painterResource(Art.icon[1]), L("сфотографироваться", "take a photo of yourself"), Modifier.size(40.dp).tap { app.selfie() }.padding(2.dp))
+                Image(painterResource(Art.icon[1]), L("сфотографироваться", "take a photo of yourself"), Modifier.size(40.dp).tap { app.open(Sheet.Selfie(Now.day)) }.padding(2.dp))
                 HGap(2.dp)
                 Image(painterResource(Art.icon[11]), L("настройки", "settings"), Modifier.size(38.dp).tap { app.open(Sheet.Settings) }.padding(2.dp))
             }
@@ -221,20 +227,26 @@ fun memory(app: App, more: Boolean, season: Season? = null) {
 private fun Picker(app: App, modifier: Modifier) {
     val s = app.s; val f = app.f
     var tab by remember { mutableStateOf(Cat.TOP) }
+    /** the search by name through every kind; null while it is closed */
+    var q by remember { mutableStateOf<String?>(null) }
     Column(modifier.fillMaxWidth().painted(kit(Art.kCloth), .01f, .1f, .01f, .02f, byHeight = false).tap { }.navigationBarsPadding().padding(top = 26.dp, bottom = 10.dp)) {
         Row(Modifier.padding(horizontal = 20.dp), verticalAlignment = Alignment.Bottom) {
             Text(L("Что на тебе сегодня?", "What are you wearing?"), style = display(26.sp), modifier = Modifier.weight(1f))
             if (app.picked.isNotEmpty()) Text(plural(app.picked.size, "вещь", "вещи", "вещей", "thing", "things"), style = mono(11.sp, C.ink2, .5.sp))
+            if (q == null) Image(painterResource(Art.icon2[23]), L("найти", "find"), Modifier.padding(start = 8.dp).size(36.dp).tap { q = "" })
         }
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+        val typed = q
+        if (typed != null) SearchTape(typed, { q = it }, Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) { q = null }
+        else Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
             Cat.entries.forEach { c ->
                 val n = app.picked.count { s.item(it)?.cat == c }
                 Woven(c.label + if (n > 0) " · $n" else "", tab == c, icon = Art.icon2[c.icon()]) { tab = c }
             }
         }
-        val its = s.items.filter { it.cat == tab && it.status != Status.GONE }
+        val its = s.items.filter { it.status != Status.GONE && if (typed.isNullOrBlank()) it.cat == tab else Sieve.hit(s, it, typed.trim()) }
             .sortedWith(compareByDescending<Item> { fits(it) }.thenBy { f.idle(it) })
-        if (its.isEmpty()) Text(L("Здесь пока пусто. Сфотографируй вещь в шкафу.", "Nothing here yet. Photograph a thing in the wardrobe."), style = body(15.sp, C.ink2, italic = true), modifier = Modifier.weight(1f).padding(horizontal = 22.dp, vertical = 20.dp))
+        if (its.isEmpty()) Text(if (typed.isNullOrBlank()) L("Здесь пока пусто. Сфотографируй вещь в шкафу.", "Nothing here yet. Photograph a thing in the wardrobe.")
+            else L("«${typed.trim()}» не нашлось.", "No «${typed.trim()}»."), style = body(15.sp, C.ink2, italic = true), modifier = Modifier.weight(1f).padding(horizontal = 22.dp, vertical = 20.dp))
         else LazyRow(Modifier.weight(1f).fillMaxWidth(), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             items(its, key = { it.id }) { it ->
                 val sel = it.id in app.picked

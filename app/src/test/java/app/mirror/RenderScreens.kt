@@ -104,4 +104,13 @@ class RenderScreens {
     @Test fun portraitDay() = shot("27-portrait-day") { it.screen = Screen.GALLERY; galleryTab = 0; it.update { s -> s.hangPortrait(s.days.keys.filter { d -> d in weekStart(Now.day)..Now.day }.max()) }; it.sheet = Sheet.DayLook(it.s.portraits.last().day) }
     @Test fun portraitSwap() = shot("28-portrait-swap") { it.screen = Screen.GALLERY; galleryTab = 0; it.update { s -> s.hangPortrait(s.days.keys.filter { d -> d in weekStart(Now.day)..Now.day }.max()) }; it.sheet = Sheet.Portrait }
     @Test fun day() = shot("14-day") { it.screen = Screen.CHRON; it.sheet = Sheet.DayLook(Now.day - 2) }
+    /** sizes and tags on a few things, for the tag, the sieve and the pickers */
+    private fun marked(a: App) = a.update { s -> s.copy(items = s.items.mapIndexed { i, x -> x.copy(size = when (x.cat) { app.mirror.domain.Cat.SHOES -> "38"; app.mirror.domain.Cat.BOTTOM -> "46"; app.mirror.domain.Cat.ACC -> ""; else -> if (i % 2 == 0) "M" else "S" },
+        tags = if (i % 4 == 0) listOf("дача", "к зелёному пальто") else if (i % 5 == 0) listOf("в театр") else emptyList()) }) }
+    @Test fun tagMarks() = shot("29-tag-marks") { marked(it); it.screen = Screen.WARDROBE; it.sheet = Sheet.Thing("c12") }
+    @Test fun sieveMarks() = shot("30-sieve-marks") { marked(it); it.screen = Screen.WARDROBE; app.mirror.ui.Sieve.tags = setOf("дача"); it.sheet = Sheet.Sieve }
+    @Test fun addClean() = shot("31-add-clean") { marked(it); it.last = it.s.items[3]; it.screen = Screen.WARDROBE; it.sheet = Sheet.Add(app.mirror.ui.Draft("none.webp", 0x777777, true, cam = true)) }
+    @Test fun photoFrom() = shot("32-photo-from") { it.sheet = Sheet.Selfie(Now.day) }
+    @Test fun today() = shot("33-today") { a -> a.update { it.show(listOf("c3", "c8", "c15")).first }; a.screen = Screen.CHRON; a.sheet = Sheet.DayLook(Now.day) }
+    @Test fun pinned() = shot("34-pinned") { marked(it); sections(it); it.screen = Screen.WARDROBE; app.mirror.ui.Sieve.quick = app.mirror.ui.Quick.ALL }
 }

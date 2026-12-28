@@ -62,6 +62,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.mirror.data.Item
@@ -95,9 +96,15 @@ object Sieve {
     var searching by mutableStateOf(false)
     /** an open wardrobe section (its tab above the shelves), or null for the usual view */
     var section by mutableStateOf<String?>(null)
-    val count get() = (if (quick != Quick.ALL) 1 else 0) + cats.size + warm.size + places.size
-    fun pass(it: Item) = (cats.isEmpty() || it.kindKey in cats) && (warm.isEmpty() || it.whenKeys.any { k -> k in warm }) && (places.isEmpty() || it.where in places)
-    fun clear() { quick = Quick.ALL; cats = emptySet(); warm = emptySet(); places = emptySet(); section = null }
+    var sizes by mutableStateOf(setOf<String>())
+    var tags by mutableStateOf(setOf<String>())
+    val count get() = (if (quick != Quick.ALL) 1 else 0) + cats.size + warm.size + places.size + sizes.size + tags.size
+    fun pass(it: Item) = (cats.isEmpty() || it.kindKey in cats) && (warm.isEmpty() || it.whenKeys.any { k -> k in warm }) && (places.isEmpty() || it.where in places) &&
+        (sizes.isEmpty() || it.size in sizes) && (tags.isEmpty() || it.tags.any { t -> t in tags })
+    /** the search: the name, the kind, when, where, the size as a whole and the tags */
+    fun hit(s: app.mirror.data.State, it: Item, t: String) = it.title.contains(t, true) || s.kindLabel(it).contains(t, true) || s.wearLabel(it).contains(t, true) ||
+        (it.spot ?: it.place.label).contains(t, true) || it.size.equals(t, true) || it.tags.any { g -> g.contains(t, true) }
+    fun clear() { quick = Quick.ALL; cats = emptySet(); warm = emptySet(); places = emptySet(); sizes = emptySet(); tags = emptySet(); section = null }
     fun label(k: Quick, f: app.mirror.domain.Facts) = when (k) {
         Quick.SEASON -> L("по погоде", "for the weather"); Quick.FORGOT -> L("забытые · ${f.forgotten.size}", "forgotten · ${f.forgotten.size}")
         Quick.OFF -> L("не по сезону", "off-season"); Quick.AWAY -> L("в стирке и у друзей", "washing & lent"); Quick.ALL -> L("все вещи", "everything")
@@ -108,7 +115,7 @@ object Sieve {
     }
     fun found(s: app.mirror.data.State, f: app.mirror.domain.Facts): List<Item> {
         val t = q.trim()
-        if (t.isNotEmpty()) return f.live.filter { it.title.contains(t, true) || s.kindLabel(it).contains(t, true) || s.wearLabel(it).contains(t, true) || (it.spot ?: it.place.label).contains(t, true) }
+        if (t.isNotEmpty()) return f.live.filter { hit(s, it, t) }
         val sec = section
         // a section «not now» keeps its things out of the usual view; its own tab or «everything» shows them
         val away = if (sec == null && quick != Quick.ALL) s.awaySections else emptySet()
@@ -153,6 +160,7 @@ fun WardrobeScreen(app: App) {
         val hang = show.filter { s.rowOf(it) == 0 }.sortedWith(byKind)
         val shelf1 = show.filter { s.rowOf(it) == 1 }.sortedWith(byKind)
         val shelf2 = show.filter { s.rowOf(it) == 2 }.sortedWith(byKind)
+        val shelf3 = show.filter { s.rowOf(it) == 3 }.sortedWith(byKind)
         if (live.isEmpty()) {
             Card(tilt = -1.2f, modifier = Modifier.align(Alignment.Center).padding(horizontal = 40.dp)) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -169,20 +177,22 @@ fun WardrobeScreen(app: App) {
                     else L("Здесь пусто. Сними пару фильтров – лента с «×» наверху.", "Nothing here. Take off a filter – the tapes with «×» above."), style = voice(18.sp), textAlign = TextAlign.Center)
             }
         }
-        // the rail, then two shelves: rows sit on the painted wood
+        // the rail, then three shelves: rows sit on the painted wood
         Shelf(app, hang, Modifier.offset(y = H * .176f).height(H * .29f), hanging = true, header = shelfName(s, 0) + " · " + hang.size)
         Shelf(app, shelf1, Modifier.offset(y = H * .574f - 118.dp).height(118.dp), hanging = false)
-        Shelf(app, shelf2, Modifier.offset(y = H * .786f - 92.dp).height(92.dp), hanging = false, small = true)
+        Shelf(app, shelf2, Modifier.offset(y = H * .706f - 80.dp).height(80.dp), hanging = false, box = 76.dp)
+        Shelf(app, shelf3, Modifier.offset(y = H * .814f - 60.dp).height(60.dp), hanging = false, box = 60.dp)
         // the user's sections: tabs in the free strip under the bottom board, above the drawers
         SectionTabs(app, Modifier.align(Alignment.BottomStart).navigationBarsPadding().padding(start = 14.dp, bottom = 90.dp))
         // brass holders on the front edge of each board name what lies there
         Holder(shelfName(s, 1) + " · " + shelf1.size, Modifier.align(Alignment.TopStart).offset(x = 14.dp, y = H * .584f), icon = Art.icon2[1])
-        Holder(shelfName(s, 2) + " · " + shelf2.size, Modifier.align(Alignment.TopStart).offset(x = 14.dp, y = H * .797f), icon = Art.icon2[4])
+        Holder(shelfName(s, 2) + " · " + shelf2.size, Modifier.align(Alignment.TopStart).offset(x = 14.dp, y = H * .716f), icon = Art.icon2[4])
+        Holder(shelfName(s, 3) + " · " + shelf3.size, Modifier.align(Alignment.TopStart).offset(x = 14.dp, y = H * .824f), icon = Art.icon3[5])
     }
 }
 
 @Composable
-private fun Shelf(app: App, its: List<Item>, modifier: Modifier, hanging: Boolean, small: Boolean = false, header: String? = null) {
+private fun Shelf(app: App, its: List<Item>, modifier: Modifier, hanging: Boolean, box: Dp? = null, header: String? = null) {
     val f = app.f
     val st = rememberLazyListState()
     val scope = rememberCoroutineScope()
@@ -201,7 +211,7 @@ private fun Shelf(app: App, its: List<Item>, modifier: Modifier, hanging: Boolea
                 if (hanging) Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Image(painterResource(Art.icon[0]), null, Modifier.size(46.dp, 30.dp).offset(y = 5.dp))
                     ThingPic(it, Modifier.size(100.dp, if (it.cat == Cat.TOP) 150.dp else 190.dp), dim = dust > 0 || away, align = Alignment.TopCenter)
-                } else ThingPic(it, if (small) Modifier.size(if (it.cat == Cat.ACC) 62.dp else 76.dp, if (it.cat == Cat.ACC) 58.dp else 74.dp) else Modifier.size(68.dp, 110.dp), dim = dust > 0 || away, align = Alignment.BottomCenter)
+                } else ThingPic(it, if (box != null) Modifier.size(box, box - 2.dp) else Modifier.size(68.dp, 110.dp), dim = dust > 0 || away, align = Alignment.BottomCenter)
                 if (dust > 0) DustMarks(dust, Modifier.matchParentSize())
                 if (away) Box(Modifier.matchParentSize(), contentAlignment = Alignment.Center) {
                     Text(if (it.status == Status.WASH) L("в стирке", "washing") else L("у ", "with ") + (it.lentTo ?: L("друзей", "friends")),
@@ -219,21 +229,27 @@ private fun Shelf(app: App, its: List<Item>, modifier: Modifier, hanging: Boolea
     }
 }
 
+/** The search: a length of tape with a magnifier to type on, and a × to put it away. */
+@Composable
+fun SearchTape(q: String, onType: (String) -> Unit, modifier: Modifier = Modifier, onClose: () -> Unit) {
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    Row(modifier.fillMaxWidth().height(46.dp).painted(kit(Art.kTape), .02f, 0f, .02f, 0f).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Image(painterResource(Art.icon2[23]), null, Modifier.size(30.dp)); HGap(8.dp)
+        Box(Modifier.weight(1f)) {
+            if (q.isEmpty()) Text(L("какую вещь ищем?", "which thing are we looking for?"), style = body(17.sp, C.ink2, italic = true))
+            BasicTextField(q, onType, Modifier.fillMaxWidth().focusRequester(focus), singleLine = true, textStyle = body(17.sp, C.ink), cursorBrush = SolidColor(C.lacquer))
+        }
+        Text("×", style = display(28.sp, C.lacquer), modifier = Modifier.tap(onClose).padding(horizontal = 10.dp))
+    }
+}
+
 /** The tapes above the shelves: search, «подобрать», then whatever is pinned – each pinned tape comes off with a tap. */
 @Composable
 private fun FilterRow(app: App) {
     val s = app.s; val f = app.f
     if (Sieve.searching) {
-        val focus = remember { FocusRequester() }
-        LaunchedEffect(Unit) { focus.requestFocus() }
-        Row(Modifier.fillMaxWidth().height(46.dp).painted(kit(Art.kTape), .02f, 0f, .02f, 0f).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Image(painterResource(Art.icon2[23]), null, Modifier.size(30.dp)); HGap(8.dp)
-            Box(Modifier.weight(1f)) {
-                if (Sieve.q.isEmpty()) Text(L("какую вещь ищем?", "which thing are we looking for?"), style = body(17.sp, C.ink2, italic = true))
-                BasicTextField(Sieve.q, { Sieve.q = it }, Modifier.fillMaxWidth().focusRequester(focus), singleLine = true, textStyle = body(17.sp, C.ink), cursorBrush = SolidColor(C.lacquer))
-            }
-            Text("×", style = display(28.sp, C.lacquer), modifier = Modifier.tap { Sieve.q = ""; Sieve.searching = false }.padding(horizontal = 10.dp))
-        }
+        SearchTape(Sieve.q, { Sieve.q = it }) { Sieve.q = ""; Sieve.searching = false }
         return
     }
     val scroll = rememberScrollState()
@@ -245,6 +261,8 @@ private fun FilterRow(app: App) {
             Sieve.cats.forEach { k -> Woven(Sieve.catName(k) + "  ×", true, icon = Sieve.catIcon(s, k)) { Sieve.cats -= k } }
             Sieve.warm.forEach { k -> Woven(Sieve.wearName(k) + "  ×", true, icon = Sieve.wearIcon(s, k)) { Sieve.warm -= k } }
             Sieve.places.forEach { k -> Woven(Sieve.placeName(s, k) + "  ×", true, icon = Sieve.placeIcon(s, k)) { Sieve.places -= k } }
+            Sieve.sizes.forEach { k -> Woven(k + "  ×", true, icon = Art.icon[14]) { Sieve.sizes -= k } }
+            Sieve.tags.forEach { k -> Woven(k + "  ×", true, icon = Art.icon[11]) { Sieve.tags -= k } }
             HGap(24.dp)
         }
         if (scroll.canScrollForward) Box(Modifier.align(Alignment.CenterEnd).width(40.dp).height(48.dp).background(Brush.horizontalGradient(listOf(Color.Transparent, Color(0xCC1A0F08)))))
@@ -291,14 +309,18 @@ fun ThingTag(app: App, id: String) {
             // the tag hangs from above the edge: its string is cut off
             Image(painterResource(Art.tag), null, Modifier.width(w).height(w * 900f / 382f).offset(y = -(w * 900f / 382f) * .165f), contentScale = ContentScale.FillBounds)
             Column(Modifier.fillMaxSize().padding(start = 30.dp, end = 30.dp, top = w * 900f / 382f * .153f, bottom = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                ThingPic(it, Modifier.size(84.dp, 84.dp))
+                ThingPic(it, Modifier.size(if (it.tags.isEmpty()) 84.dp else 58.dp))
                 Gap(8.dp)
                 Text(it.title, style = display(25.sp, C.kraftInk), textAlign = TextAlign.Center, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Image(painterResource(ico(s.kindIcon(it))), null, Modifier.size(22.dp)); HGap(3.dp)
-                    Text(s.kindLabel(it).lowercase(), style = body(15.sp, C.kraftInk), maxLines = 1); HGap(10.dp)
+                    Text(s.kindLabel(it).lowercase() + (if (it.size.isEmpty()) "" else " · " + it.size), style = body(15.sp, C.kraftInk), maxLines = 1); HGap(10.dp)
                     Image(painterResource(ico(s.wearIcon(it))), null, Modifier.size(22.dp)); HGap(3.dp)
                     Text(s.wearLabel(it).substringBefore(", ").lowercase() + (if (it.whenKeys.size > 1) " +${it.whenKeys.size - 1}" else ""), style = body(15.sp, C.kraftInk), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f, false))
+                }
+                if (it.tags.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
+                    Image(painterResource(Art.icon[11]), null, Modifier.size(18.dp)); HGap(4.dp)
+                    Text(it.tags.joinToString(", "), style = body(14.sp, C.kraftInk, italic = true), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f, false))
                 }
                 Gap(4.dp)
                 // where it lies (or where it is now): the point of the app after a long winter
@@ -394,25 +416,33 @@ fun AddFromSheet(app: App) {
 @Composable
 fun AddSheet(app: App, d: Draft) {
     var name by remember { mutableStateOf("") }
-    var cat by remember { mutableStateOf(app.lastCat ?: Cat.TOP) }
-    var whens by remember { mutableStateOf(app.lastWhens ?: listOf(Now.need.coerceIn(0, 5).toString())) }
-    var section by remember { mutableStateOf(app.lastSection) }
+    // every tag starts clean (#14): marks carried over from the last thing had to be taken off one by one
+    var cat by remember { mutableStateOf(Cat.TOP) }
+    var whens by remember { mutableStateOf(emptyList<String>()) }
+    var section by remember { mutableStateOf<String?>(null) }
+    var size by remember { mutableStateOf("") }
+    var tags by remember { mutableStateOf(emptyList<String>()) }
+    var typed by remember { mutableStateOf<String?>(null) }
+    var rot by remember { mutableStateOf(0) }
+    var zoom by remember { mutableStateOf(1f) }
+    var tune by remember { mutableStateOf(false) }
+    val weather = Now.need.coerceIn(0, 5).toString()
     var price by remember { mutableStateOf("") }
-    var place by remember { mutableStateOf(app.lastPlace ?: if (Now.need >= 3) Place.HALL else Place.WARDROBE) }
-    var spot by remember { mutableStateOf(app.lastSpot) }
-    var kind by remember { mutableStateOf(app.lastKind) }
+    var place by remember { mutableStateOf(Place.WARDROBE) }
+    var spot by remember { mutableStateOf<String?>(null) }
+    var kind by remember { mutableStateOf<String?>(null) }
     val probe = remember(d.file) { Item("draft", "", Cat.TOP, 0, Fam.GREY, photo = d.file, added = Now.day) }
     val more = d.n < d.of
     fun hang() {
         val nm = name.trim().ifEmpty { kind ?: when (cat) { Cat.OUTER -> L("Куртка", "Jacket"); Cat.TOP -> L("Кофта", "Top"); Cat.BOTTOM -> L("Брюки", "Trousers"); Cat.DRESS -> L("Платье", "Dress"); Cat.SHOES -> L("Обувь", "Shoes"); Cat.ACC -> L("Аксессуар", "Accessory") } }
-        val item = Item("u${System.currentTimeMillis()}", nm, cat, 2, Fam.of(d.color), 'f', price.toIntOrNull() ?: 0, 0xFF000000 or d.color.toLong(), photo = d.file, added = Now.day, place = place, spot = spot, kind = kind, section = section)
-            .withWhens(whens, app.s)
+        val item = Item("u${System.currentTimeMillis()}", nm, cat, 2, Fam.of(d.color), 'f', price.toIntOrNull() ?: 0, 0xFF000000 or d.color.toLong(), photo = d.file, added = Now.day, place = place, spot = spot, kind = kind, section = section, size = size.trim(), tags = withTag(app, tags, typed), rot = rot, zoom = zoom)
+            .withWhens(whens.ifEmpty { listOf(weather) }, app.s)
         app.update { it.copy(items = it.items + item, shine = it.shine + 2) }
-        app.lastCat = cat; app.lastWhens = whens; app.lastPlace = place; app.lastSpot = spot; app.lastKind = kind; app.lastSection = section
+        app.last = item
     }
     PaperSheet(maxHeight = 780.dp, footer = {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Lacquer(if (more) L("повесить · дальше", "hang · next") else L("повесить в шкаф", "hang it up"), Modifier.weight(1f)) {
+            Lacquer(if (more) L("повесить · дальше", "hang · next") else if (d.cam) L("повесить", "hang it") else L("повесить в шкаф", "hang it up"), Modifier.weight(1f)) {
                 hang(); app.close()
                 if (!more) {
                     val fz = app.f.forgotten.size
@@ -431,7 +461,7 @@ fun AddSheet(app: App, d: Draft) {
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(110.dp, 120.dp).background(C.paper2).dashedBorder(C.ink2.copy(alpha = .4f), 4.dp), contentAlignment = Alignment.Center) {
-                ThingPic(probe, Modifier.fillMaxSize().padding(6.dp))
+                ThingPic(probe.copy(rot = rot, zoom = zoom), Modifier.fillMaxSize().clipToBounds().padding(6.dp))
             }
             HGap(12.dp)
             Column(Modifier.weight(1f)) {
@@ -440,16 +470,46 @@ fun AddSheet(app: App, d: Draft) {
                 Field(price, L("Цена, ₽ – необязательно", "Price – optional"), numeric = true) { price = it.filter { c -> c.isDigit() }.take(7) }
             }
         }
+        if (tune) Tuner(rot, zoom) { r, z -> rot = r; zoom = z }
+        Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (!tune) Stitched(L("повернуть картинку", "turn the picture")) { tune = true }
+            app.last?.let { l ->
+                Stitched(L("как у прошлой", "same as the last"), color = C.lacquer) {
+                    cat = l.cat; kind = l.kind; whens = l.whenKeys; place = l.place; spot = l.spot; section = l.section; size = l.size; tags = l.tags
+                }
+            }
+        }
         Heading(Art.icon[0], L("Что это", "What it is"))
         KindPicker(app, cat, kind) { c, k -> cat = c; kind = k }
         Heading(Art.icon2[6], L("Когда носить", "When to wear"))
         WearPicker(app, whens) { whens = it }
+        if (whens.isEmpty()) Text(L("Не отметишь – повешу как «${Warmth.label(weather.toInt()).lowercase()}», по сегодняшней погоде.", "Leave it and I'll go by today's weather: «${Warmth.label(weather.toInt()).lowercase()}»."), style = body(13.sp, C.ink2, italic = true))
         Heading(Art.icon2[13], L("Где будет лежать", "Where it will be kept"))
         PlacePicker(app, place, spot) { p, sp -> place = p; spot = sp }
         if (app.s.mine('s').isNotEmpty()) {
             Heading(Art.icon[3], L("Отдел шкафа", "Wardrobe section"))
             SectionPicker(app, section) { section = it }
         }
+        Heading(Art.icon[14], L("Размер", "Size"))
+        SizePicker(app, cat, size) { size = it }
+        Heading(Art.icon[11], L("Метки", "Tags"))
+        TagPicker(app, tags, typed, { typed = it }) { tags = it }
+    }
+}
+
+/** Turning and scaling the picture of a thing. */
+@Composable
+private fun Tuner(rot: Int, zoom: Float, set: (Int, Float) -> Unit) {
+    fun turn(d: Int) = set(Math.floorMod(rot + d, 360), zoom)
+    fun scale(d: Float) = set(rot, (Math.round((zoom + d) * 10) / 10f).coerceIn(.5f, 2f))
+    FlowRow2 {
+        Woven("↺ 90°", false) { turn(-90) }
+        Woven("↻ 90°", false) { turn(90) }
+        Woven("↶ 5°", false) { turn(-5) }
+        Woven("↷ 5°", false) { turn(5) }
+        Woven(L("− мельче", "− smaller"), false) { scale(-.1f) }
+        Woven(L("+ крупнее", "+ bigger"), false) { scale(.1f) }
+        if (rot != 0 || zoom != 1f) Woven(L("как было", "reset"), false) { set(0, 1f) }
     }
 }
 
@@ -466,6 +526,9 @@ fun EditSheet(app: App, id: String) {
     var cat by remember { mutableStateOf(it.cat) }
     var whens by remember { mutableStateOf(it.whenKeys) }
     var section by remember { mutableStateOf(it.section) }
+    var size by remember { mutableStateOf(it.size) }
+    var tags by remember { mutableStateOf(it.tags) }
+    var typed by remember { mutableStateOf<String?>(null) }
     var price by remember { mutableStateOf(if (it.price > 0) it.price.toString() else "") }
     var place by remember { mutableStateOf(it.place) }
     var spot by remember { mutableStateOf(it.spot) }
@@ -475,7 +538,7 @@ fun EditSheet(app: App, id: String) {
     PaperSheet(maxHeight = 780.dp, footer = {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Lacquer(L("сохранить", "save")) {
-                app.update { st -> st.copy(items = st.items.map { x -> if (x.id == id) x.copy(name = name.trim().ifEmpty { x.name }, cat = cat, price = price.toIntOrNull() ?: 0, place = place, spot = spot, kind = kind, rot = rot, zoom = zoom, section = section).withWhens(whens, st) else x }) }
+                app.update { st -> st.copy(items = st.items.map { x -> if (x.id == id) x.copy(name = name.trim().ifEmpty { x.name }, cat = cat, price = price.toIntOrNull() ?: 0, place = place, spot = spot, kind = kind, rot = rot, zoom = zoom, section = section, size = size.trim(), tags = withTag(app, tags, typed)).withWhens(whens, st) else x }) }
                 app.replace(Sheet.Thing(id))
             }
             HGap(16.dp)
@@ -494,21 +557,7 @@ fun EditSheet(app: App, id: String) {
                 ThingPic(it.copy(rot = rot, zoom = zoom), Modifier.fillMaxSize().padding(8.dp))
             }
             HGap(12.dp)
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Woven("↺ 90°", false) { rot = Math.floorMod(rot - 90, 360) }
-                    Woven("↻ 90°", false) { rot = Math.floorMod(rot + 90, 360) }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Woven("↶ 5°", false) { rot = Math.floorMod(rot - 5, 360) }
-                    Woven("↷ 5°", false) { rot = Math.floorMod(rot + 5, 360) }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Woven(L("− мельче", "− smaller"), false) { zoom = maxOf(.5f, Math.round((zoom - .1f) * 10) / 10f) }
-                    Woven(L("+ крупнее", "+ bigger"), false) { zoom = minOf(2f, Math.round((zoom + .1f) * 10) / 10f) }
-                    if (rot != 0 || zoom != 1f) Woven(L("как было", "reset"), false) { rot = 0; zoom = 1f }
-                }
-            }
+            Box(Modifier.weight(1f)) { Tuner(rot, zoom) { r, z -> rot = r; zoom = z } }
         }
         Heading(Art.icon2[13], L("Где лежит", "Where it is kept"))
         PlacePicker(app, place, spot) { p, sp -> place = p; spot = sp }
@@ -518,6 +567,10 @@ fun EditSheet(app: App, id: String) {
         WearPicker(app, whens) { whens = it }
         Heading(Art.icon[3], L("Отдел шкафа", "Wardrobe section"))
         SectionPicker(app, section) { section = it }
+        Heading(Art.icon[14], L("Размер", "Size"))
+        SizePicker(app, cat, size) { size = it }
+        Heading(Art.icon[11], L("Метки", "Tags"))
+        TagPicker(app, tags, typed, { typed = it }) { tags = it }
         Gap(8.dp); Caption(L("цена, ₽", "price"))
         Field(price, L("Цена, ₽", "Price"), numeric = true) { price = it.filter { c -> c.isDigit() }.take(7) }
     }
@@ -625,6 +678,16 @@ fun SieveSheet(app: App) {
                 val k = n { it.where == key }
                 if (k > 0 || key in Sieve.places) IconChoice(Sieve.placeIcon(st, key), Sieve.placeName(st, key) + " · " + k, key in Sieve.places) { Sieve.places = Sieve.places.toggle(key) }
             }
+        }
+        val sizes = (st.sizes + Sieve.sizes).distinct()
+        if (sizes.isNotEmpty()) {
+            Heading(Art.icon[14], L("Размер", "Size"))
+            FlowRow2 { sizes.forEach { z -> Woven(z + " · " + n { it.size == z }, z in Sieve.sizes) { Sieve.sizes = Sieve.sizes.toggle(z) } } }
+        }
+        val tags = (st.tags + Sieve.tags).distinct()
+        if (tags.isNotEmpty()) {
+            Heading(Art.icon[11], L("Метки", "Tags"))
+            FlowRow2 { tags.forEach { t -> Woven(t + " · " + n { t in it.tags }, t in Sieve.tags) { Sieve.tags = Sieve.tags.toggle(t) } } }
         }
     }
 }

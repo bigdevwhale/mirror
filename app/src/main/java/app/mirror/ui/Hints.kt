@@ -46,8 +46,8 @@ private fun hintOf(app: App): Pair<String, String>? {
             "The thing's tag: where it is kept (tap to change), how often it was worn and the cost per wear. The squares are the months.")
         Sheet.Sieve -> "sieve" to L("Отметь сколько угодно вариантов. Над полками они повиснут лентами с × – снимай по одной.",
             "Pick as many as you like. They hang above the shelves as tapes with × – take them off one by one.")
-        is Sheet.Add -> "add" to L("Выбери вид, погоду и место – следующая вещь начнёт с тех же. Название можно не писать.",
-            "Pick the kind, weather and place – the next thing starts from the same. The name can wait.")
+        is Sheet.Add -> "add" to L("Выбери вид, погоду и место. Если следующая вещь такая же, нажми «как у прошлой». Название можно не писать.",
+            "Pick the kind, weather and place. If the next thing is much the same, tap «same as the last». The name can wait.")
         Sheet.TrunkAdd -> "trunkadd" to L("Нажимай вещи, которые возьмёшь, – они лягут в чемодан. Нажмёшь отмеченную – выложишь.", "Tap the things you'll take – they go into the trunk.")
         else -> null
     }

@@ -189,8 +189,10 @@ data class Reward(val rows: List<Pair<String, Int>>, val rescued: List<String>, 
 
 fun State.show(ids: List<String>): Pair<State, Reward> {
     val f = Facts(this)
-    val first = !days.containsKey(Now.day)
-    val rescued = ids.filter { id -> item(id)?.let { f.dust(it) > 0 } == true }
+    // today's look was taken away and is marked anew: it has had its reward
+    val again = cutDay == Now.day && !days.containsKey(Now.day)
+    val first = !days.containsKey(Now.day) && !again
+    val rescued = if (again) emptyList() else ids.filter { id -> item(id)?.let { f.dust(it) > 0 } == true }
     val novel = f.isNovel(ids)
     val w = wishOf(f)
     val wishNow = wishDone != Now.day && w.ok(f, ids)
@@ -219,8 +221,15 @@ fun State.setGem(k: Int) = copy(gems = gems + (k to Now.day), newGem = k, shine 
 fun State.hangPortrait(day: Int): State {
     val look = days[day]?.items ?: emptyList()
     val k = portraits.indexOfFirst { weekStart(it.day) == weekStart(day) }
-    return if (k < 0) copy(portraits = portraits + Portrait(day, look, portraits.size % 6), shine = shine + 15)
+    return if (k < 0) copy(portraits = portraits + Portrait(day, look, portraits.size % 6), shine = shine + if (cutWeek == weekStart(day)) 0 else 15)
     else copy(portraits = portraits.mapIndexed { i, p -> if (i == k) p.copy(day = day, items = look) else p })
+}
+
+/** Takes a day's look out of the diary, with the portrait made of it; the things stay, and so does the shine. */
+fun State.unshow(day: Int): State {
+    val hung = portraits.any { it.day == day }
+    return copy(days = days - day, portraits = portraits.filter { it.day != day },
+        cutDay = if (day == Now.day) day else cutDay, cutWeek = if (hung) weekStart(day) else cutWeek)
 }
 
 /** Things back from the wash on their own after two days. */

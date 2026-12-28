@@ -6,6 +6,29 @@ line "<!-- tg", then 2-4 short lines in Russian for users (what is new, what is 
 then close it like any HTML comment. The release notes carry it, and the chat bot posts those lines.
 -->
 
+## [1.2.0] - 2026-12-28
+
+### Added
+- **A shelf for jewellery and small things (#11).** Accessories no longer share one with the shoes. The new shelf can be renamed and other kinds moved to it, like the rest.
+- **Sizes (#9) and your own tags (#10)** on every thing. «Sort out» filters by them, and the search finds them.
+- **Search in «What are you wearing?» (#16)**, through every kind of thing at once.
+- **The photo of the day from the gallery (#7, #15)**, for days gone by too.
+- **A look or a photo can be taken out of the diary (#13).** The things stay in the wardrobe.
+- **The picture can be turned and scaled while adding a thing (#8)**, not only afterwards.
+
+### Changed
+- **Every new tag starts clean (#14).** «Same as the last» copies all the marks of the thing before.
+
+### Fixed
+- The button «wear the same» on a day's page was cut to its first letters (#7).
+
+<!-- tg
+У украшений и мелочей теперь своя полка, а вещам можно указать размер и свои метки и отбирать по ним
+В «Что на тебе сегодня?» появился поиск, а фото образа можно взять из галереи, даже за прошедший день
+Образ дня можно убрать из летописи, а картинку вещи – повернуть сразу при добавлении
+Бирка новой вещи начинается чистой. Нужны те же отметки – нажми «как у прошлой»
+-->
+
 ## [1.1.1] - 2026-12-23
 
 - While you pick what you wear, every thing in the mirror shows its own photo: a skirt no longer repeats the sweater picked before it.

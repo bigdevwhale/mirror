@@ -135,6 +135,19 @@ def grid(name, cols, rows, prefix, size, want, start=0):
     return out
 
 
+def four_rows(g):
+    """The painted wardrobe has two boards; the app wants three, for a row of small things (#11): the space under the
+    first board is put together again from the same board and the same green wall, a little lower each."""
+    w, h = g.size
+    out = g.copy()
+    y = round(.612 * h)
+    for a, b, to in [(.612, .777, .690), (.777, .853, .745), (.612, .777, .798), (.777, .853, .853)]:
+        t = round(to * h)
+        out.paste(g.crop((0, round(a * h), w, round(b * h))).resize((w, t - y), Image.LANCZOS), (0, y))
+        y = t
+    return out
+
+
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     want = set(sys.argv[1:])
@@ -171,6 +184,8 @@ def main():
         if f.exists() and (not want or bg in want):
             g = Image.open(f).convert("RGB")
             g = g.resize((900, round(900 * g.height / g.width)), Image.LANCZOS)
+            if bg == "wardrobe":
+                g = four_rows(g)
             save(g, f"bg_{bg}", 80)
             print(bg)
     mf.write_text(json.dumps(meta, indent=1))

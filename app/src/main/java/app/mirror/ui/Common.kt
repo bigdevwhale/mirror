@@ -359,13 +359,13 @@ fun Stamp(top: String, mid: String, modifier: Modifier = Modifier, color: Color 
 /* ---------------- odds and ends ---------------- */
 
 @Composable
-fun Field(value: String, hint: String, modifier: Modifier = Modifier, numeric: Boolean = false, onChange: (String) -> Unit) {
+fun Field(value: String, hint: String, modifier: Modifier = Modifier, numeric: Boolean = false, onDone: (() -> Unit)? = null, onChange: (String) -> Unit) {
     Box(modifier.fillMaxWidth().padding(vertical = 4.dp).drawBehind {
         drawLine(C.ink2, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx())
     }.padding(vertical = 8.dp)) {
         if (value.isEmpty()) Text(hint, style = body(16.sp, C.ink2.copy(alpha = .6f), italic = true))
         BasicTextField(value, onChange, textStyle = body(17.sp), singleLine = true, cursorBrush = SolidColor(C.thread), modifier = Modifier.fillMaxWidth(),
-            keyboardOptions = if (numeric) androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number) else androidx.compose.foundation.text.KeyboardOptions.Default)
+            keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { if (onDone != null) onDone() else defaultKeyboardAction(androidx.compose.ui.text.input.ImeAction.Done) }), keyboardOptions = if (numeric) androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number) else androidx.compose.foundation.text.KeyboardOptions.Default)
     }
 }
 

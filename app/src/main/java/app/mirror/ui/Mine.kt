@@ -195,17 +195,17 @@ fun MineSettings(app: App) {
         if (adding != 's') Woven(addWord('s'), false) { adding = 's' }
     }
     if (adding == 's') MineForm(app, 's', 0) { adding = null }
-    // shelves: which kind lies on which of the three rows, and what the rows are called
+    // shelves: which kind lies on which of the four rows, and what the rows are called
     Heading(Art.icon[0], L("Полки", "Shelves"))
     Text(L("Нажми вид вещей, потом «сюда» у нужной полки. Полку можно переименовать.", "Tap a kind, then «here» at the shelf it should go to. Rename a shelf if you like."), style = body(13.sp, C.ink2, italic = true))
     val kinds = Cat.entries.filter { !st.isHidden('c', it.name) }.map { it.name to (it.label to Art.icon2[it.icon()]) } +
         st.mine('c').map { "~" + it.name to (it.name to ico(it.icon)) }
     var moving by remember { mutableStateOf<String?>(null) }
-    (0..2).forEach { row ->
+    (0..3).forEach { row ->
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) {
                 Field(st.shelfNames.getOrNull(row) ?: "", shelfName(st, row)) { v ->
-                    app.update { s -> s.copy(shelfNames = List(3) { i -> if (i == row) v.take(24) else s.shelfNames.getOrNull(i) ?: "" }) }
+                    app.update { s -> s.copy(shelfNames = List(4) { i -> if (i == row) v.take(24) else s.shelfNames.getOrNull(i) ?: "" }) }
                 }
             }
             val m = moving
@@ -221,5 +221,45 @@ fun MineSettings(app: App) {
 
 /** The name on a row's brass holder: the user's own, or the built-in one. */
 fun shelfName(s: app.mirror.data.State, row: Int) = s.shelfNames.getOrNull(row)?.trim()?.ifEmpty { null } ?: when (row) {
-    0 -> L("на плечиках", "hanging"); 1 -> L("сложено", "folded"); else -> L("обувь и мелочи", "shoes & small things")
+    0 -> L("на плечиках", "hanging"); 1 -> L("сложено", "folded"); 2 -> L("обувь", "shoes"); else -> L("украшения и мелочи", "jewellery & small things")
+}
+
+/** The size: typed, or picked from those already in the wardrobe – the same kind of things first. */
+@Composable
+fun SizePicker(app: App, cat: Cat, size: String, onPick: (String) -> Unit) {
+    Field(size, L("Например, M, 46 или 38", "e.g. M, 46 or 38")) { onPick(it.take(12)) }
+    val same = app.s.items.filter { it.cat == cat }.map { it.size }.toSet()
+    val known = app.s.sizes.sortedBy { it !in same }
+    if (known.isNotEmpty()) FlowRow2 { known.forEach { z -> Woven(z, z == size.trim()) { onPick(if (z == size.trim()) "" else z) } } }
+}
+
+/** [tags] with the one being [typed], if any; the same word in another case is the same tag. */
+fun withTag(app: App, tags: List<String>, typed: String?): List<String> {
+    val n = typed?.trim().orEmpty()
+    if (n.isEmpty()) return tags
+    return (tags + ((app.s.tags + tags).firstOrNull { it.equals(n, true) } ?: n)).distinct()
+}
+
+/**
+ * The user's own tags: tap to put one on or take it off; a new one is typed in place. What is being typed belongs to
+ * the sheet: with the keyboard up «add» is out of sight, and a tag typed and not added must be saved all the same.
+ */
+@Composable
+fun TagPicker(app: App, tags: List<String>, typing: String?, onType: (String?) -> Unit, onChange: (List<String>) -> Unit) {
+    val known = (app.s.tags + tags).distinct()
+    FlowRow2 {
+        known.forEach { t -> Woven(t, t in tags) { onChange(if (t in tags) tags - t else tags + t) } }
+        if (typing == null) Woven("+ " + L("своя метка", "a new tag"), false) { onType("") }
+    }
+    val v = typing ?: return
+    fun add() {
+        if (v.isBlank()) { app.toast(L("Сначала напиши метку", "Type a tag first")); return }
+        onChange(withTag(app, tags, v)); onType(null)
+    }
+    Field(v, L("Например, «дача» или «к зелёному пальто»", "e.g. «cottage» or «goes with the green coat»"), onDone = { add() }) { onType(it.take(28)) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Kraft(L("добавить", "add"), small = true) { add() }
+        HGap(14.dp)
+        Stitched(L("отмена", "cancel"), color = C.ink2) { onType(null) }
+    }
 }

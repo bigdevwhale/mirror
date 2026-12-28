@@ -51,6 +51,9 @@ class MainActivity : AppCompatActivity() {
             putExtra("android.intent.extras.CAMERA_FACING", 1); putExtra("android.intent.extras.LENS_FACING_FRONT", 1); putExtra("android.intent.extra.USE_FRONT_CAMERA", true)
         }
     }) { ok -> if (ok) shot?.let { saveSelfie(it) } }
+    private val pickSelfie = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> if (uri != null) saveSelfie(uri) }
+    /** the day the photo of yourself is for */
+    private var selfieDay = Now.day
     private val askPlace = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) weather() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -115,7 +118,12 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun selfie() {
+    private fun selfie(day: Int, fromGallery: Boolean) {
+        selfieDay = day
+        if (fromGallery) {
+            runCatching { pickSelfie.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }.onFailure { app.toast(L("Галерея не открылась", "The gallery didn't open")) }
+            return
+        }
         val dir = File(cacheDir, "shots").apply { mkdirs() }
         shot = FileProvider.getUriForFile(this, "$packageName.files", File(dir, "me.jpg"))
         runCatching { takeSelfie.launch(shot!!) }.onFailure { app.toast(L("Камера не открылась", "The camera didn't open")) }
@@ -123,13 +131,17 @@ class MainActivity : AppCompatActivity() {
 
     /** The photo of the day goes next to the things; the old one of the same day is replaced. */
     private fun saveSelfie(uri: Uri) {
+        val day = selfieDay
         lifecycleScope.launch {
             val b = Cutout.read(this@MainActivity, uri, 1400) ?: run { app.toast(L("Не получилось открыть фото", "Couldn't open the photo")); return@launch }
-            val name = "me${Now.day}_${System.currentTimeMillis() % 100000}.webp"
+            val name = "me${day}_${System.currentTimeMillis() % 100000}.webp"
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Cutout.save(b, app.store.photo(name)) }
-            app.s.selfies[Now.day]?.let { app.store.photo(it).delete() }
-            app.update { it.copy(selfies = it.selfies + (Now.day to name), shine = it.shine + if (it.selfies.containsKey(Now.day)) 0 else 3) }
-            if (app.s.days[Now.day] == null) { app.toast(L("Фото дня в летописи. Теперь отметь, что на тебе", "The photo is in the diary. Now mark what you wear")); app.pick() }
+            // the shine is for today's first photo; pictures for days gone by are put in for their own sake
+            val fresh = day == Now.day && day !in app.s.selfies
+            app.s.selfies[day]?.let { app.store.photo(it).delete() }
+            app.update { it.copy(selfies = it.selfies + (day to name), shine = it.shine + if (fresh) 3 else 0) }
+            if (!fresh) app.toast(L("Фото в летописи", "The photo is in the diary"))
+            else if (app.s.days[day] == null) { app.toast(L("Фото дня в летописи. Теперь отметь, что на тебе", "The photo is in the diary. Now mark what you wear")); app.pick() }
             else app.toast(L("Фото дня в летописи. +3 блеска", "The photo is in the diary. +3 shine"))
         }
     }

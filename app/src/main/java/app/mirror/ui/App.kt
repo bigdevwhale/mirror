@@ -38,6 +38,8 @@ sealed class Sheet {
     data class Add(val draft: Draft) : Sheet()
     data object Settings : Sheet()
     data object Portrait : Sheet()
+    /** a photo of yourself for [day]: the camera or the gallery */
+    data class Selfie(val day: Int) : Sheet()
     data object Hello : Sheet()
     data object Sieve : Sheet()
     data object Lists : Sheet()
@@ -47,7 +49,7 @@ sealed class Sheet {
 /** A photo waiting for its tag. n of [of] when several came from the gallery; cam – shot right now, so «ещё снимок» makes sense. */
 data class Draft(val file: String, val color: Int, val cut: Boolean, val n: Int = 1, val of: Int = 1, val cam: Boolean = false)
 
-class App(val store: Store, val scope: CoroutineScope, val camera: () -> Unit = {}, val gallery: () -> Unit = {}, val askLocation: () -> Unit = {}, val selfie: () -> Unit = {}) {
+class App(val store: Store, val scope: CoroutineScope, val camera: () -> Unit = {}, val gallery: () -> Unit = {}, val askLocation: () -> Unit = {}, val selfie: (day: Int, fromGallery: Boolean) -> Unit = { _, _ -> }) {
     var s: State by mutableStateOf(store.state.value)
     val f get() = Facts(s)
     var screen by mutableStateOf(Screen.HOME)
@@ -60,13 +62,8 @@ class App(val store: Store, val scope: CoroutineScope, val camera: () -> Unit = 
     private val queue = ArrayDeque<Sheet>()
     var toast by mutableStateOf<String?>(null)
     var busy by mutableStateOf<String?>(null)
-    /** the last tag choices: the next photo in a row starts from them */
-    var lastCat by mutableStateOf<app.mirror.domain.Cat?>(null)
-    var lastWhens by mutableStateOf<List<String>?>(null)
-    var lastSection by mutableStateOf<String?>(null)
-    var lastPlace by mutableStateOf<app.mirror.domain.Place?>(null)
-    var lastSpot by mutableStateOf<String?>(null)
-    var lastKind by mutableStateOf<String?>(null)
+    /** the thing hung last: «как у прошлой» copies its marks to the next one */
+    var last by mutableStateOf<app.mirror.data.Item?>(null)
     /** the trunk: things added by hand and suggestions taken out, kept while sheets come and go */
     var trunkAdd by mutableStateOf<Set<String>>(emptySet())
     var trunkOut by mutableStateOf<Set<String>>(emptySet())

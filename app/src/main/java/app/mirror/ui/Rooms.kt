@@ -60,6 +60,7 @@ import app.mirror.domain.Voice
 import app.mirror.domain.date
 import app.mirror.domain.fits
 import app.mirror.domain.hangPortrait
+import app.mirror.domain.unshow
 import app.mirror.domain.need
 import app.mirror.domain.plural
 import app.mirror.domain.weekStart
@@ -190,6 +191,9 @@ fun DaySheet(app: App, key: Int) {
     val me = s.selfies[key]
     if (d == null && me == null) return
     var photo by remember { mutableStateOf(me != null) }
+    val onPhoto = me != null && (photo || d == null)
+    /** asking whether to take the photo or the look away; the question stands in place of the other buttons */
+    var sure by remember(onPhoto) { mutableStateOf(false) }
     PaperSheet {
         Text(Voice.fmt(key), style = display(30.sp))
         Text(Voice.weekday(key) + (d?.let { ", " + Voice.tStr(it.t) + ", " + Voice.sky(it.sky) + (it.note?.let { n -> " · $n" } ?: "") } ?: ""), style = body(14.sp, C.ink2, italic = true))
@@ -209,15 +213,50 @@ fun DaySheet(app: App, key: Int) {
         if (d != null) Text(Voice.list(s, d.items), style = voice(17.sp), textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
         else Text(L("Что было надето – не отмечено.", "What you wore isn't marked."), style = voice(17.sp), textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
         Gap(14.dp)
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (d != null) Lacquer(L("надеть так же", "wear the same"), Modifier.weight(1f), small = true) { app.close(); app.pick(d.items.filter { s.item(it)?.status == Status.IN }) }
-            else if (key == Now.day) Lacquer(L("отметить, что на мне", "mark what I wear"), Modifier.weight(1f), small = true) { app.close(); app.pick() }
-            if (key == Now.day) { HGap(10.dp); Kraft(if (me == null) L("сфотографироваться", "take a photo") else L("переснять", "retake"), small = true) { app.close(); app.selfie() } }
+        if (!sure) Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+            if (d != null) Lacquer(L("надеть так же", "wear the same"), Modifier.fillMaxWidth(), small = true) { app.close(); app.pick(d.items.filter { s.item(it)?.status == Status.IN }) }
+            else if (key == Now.day) Lacquer(L("отметить, что на мне", "mark what I wear"), Modifier.fillMaxWidth(), small = true) { app.close(); app.pick() }
+            Gap(8.dp)
+            Kraft(if (me == null) L("добавить фото", "add a photo") else L("сменить фото", "change the photo"), small = true) { app.replace(Sheet.Selfie(key)) }
         }
         // the portrait of this week can still be swapped
-        if (weekStart(key) == weekStart(Now.day) && s.portraits.any { it.day == key }) {
+        if (!sure && weekStart(key) == weekStart(Now.day) && s.portraits.any { it.day == key }) {
             Gap(12.dp)
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { Stitched(L("выбрать другой образ недели", "pick another look of the week")) { app.replace(Sheet.Portrait) } }
+        }
+        // what is on the screen can be taken out of the diary: the photo, or the look
+        Gap(10.dp)
+        if (!sure) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            Stitched(if (onPhoto) L("убрать фото", "remove the photo") else L("убрать образ из летописи", "remove the look from the diary"), color = C.ink2) { sure = true }
+        } else Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(if (onPhoto) L("Фото удалится насовсем.", "The photo will be gone for good.")
+                else L("День исчезнет из летописи, а вещи останутся в шкафу.", "The day leaves the diary; the things stay in the wardrobe.") +
+                    if (s.portraits.any { it.day == key }) L(" Портрет этого дня тоже снимется.", " The portrait of that day comes down too.") else "",
+                style = body(14.sp, C.ink2), textAlign = TextAlign.Center)
+            Gap(6.dp)
+            Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
+                Stitched(L("оставить", "keep")) { sure = false }
+                Kraft(L("убрать", "remove"), small = true) {
+                    if (onPhoto) { app.update { it.copy(selfies = it.selfies - key) }; me?.let { app.store.photo(it).delete() } } else app.update { it.unshow(key) }
+                    if (app.s.days[key] == null && app.s.selfies[key] == null) app.close()
+                    app.toast(if (onPhoto) L("Фото убрано", "Photo removed") else L("Образ убран из летописи", "The look is out of the diary"))
+                }
+            }
+        }
+    }
+}
+
+/** A photo of yourself for the diary: shot now, or taken from the gallery. */
+@Composable
+fun SelfieSheet(app: App, day: Int) {
+    PaperSheet {
+        Text(if (day == Now.day) L("Фото дня", "Photo of the day") else L("Фото за ", "Photo for ") + Voice.fmt(day), style = display(30.sp))
+        Gap(6.dp)
+        Text(L("Встань перед зеркалом или возьми готовый снимок. Он ляжет в летопись.", "Stand before a mirror, or take a picture you already have. It goes into the diary."), style = body(15.sp, C.ink2))
+        Gap(18.dp)
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (day == Now.day) Lacquer(L("камера", "camera")) { app.close(); app.selfie(day, false) }
+            Kraft(L("из галереи", "from gallery")) { app.close(); app.selfie(day, true) }
         }
     }
 }
