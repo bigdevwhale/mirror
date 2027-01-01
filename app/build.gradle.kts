@@ -8,7 +8,7 @@ plugins {
 
 // Release signing comes from environment variables (set by CI from repository secrets).
 // Without them the release build falls back to the debug key so it still installs.
-// `-Pdemo` builds app.mirror.demo with a lived-in wardrobe, for screenshots, next to the real install.
+// `-Pdemo` builds app.mirror.outfits.demo with a lived-in wardrobe, for screenshots, next to the real install.
 val demo = project.hasProperty("demo")
 
 val releaseKeystore = System.getenv("SIGNING_KEYSTORE_PATH")?.let(::file)?.takeIf { it.exists() }
@@ -18,7 +18,7 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "app.mirror"
+        applicationId = "app.mirror.outfits"
         minSdk = 28
         targetSdk = 36
         versionCode = (System.getenv("VERSION_CODE") ?: "1").toInt()

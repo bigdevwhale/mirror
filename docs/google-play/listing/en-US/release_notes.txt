@@ -1,0 +1,5 @@
+First release on Google Play.
+• A wardrobe from photos of your clothes, with the background cut away.
+• Looks for the weather and a diary of what you wore.
+• Cost per wear, forgotten things, monthly and yearly totals.
+• A trunk that packs for the trip.

@@ -6,6 +6,20 @@ line "<!-- tg", then 2-4 short lines in Russian for users (what is new, what is 
 then close it like any HTML comment. The release notes carry it, and the chat bot posts those lines.
 -->
 
+## [1.2.2] - 2027-01-01
+
+### Changed
+- **New package name: `app.mirror.outfits`.** The old one, `app.mirror`, is taken by another app on Google Play. Android treats this version as a separate app: it installs next to the old one and starts with an empty wardrobe.
+
+**To move your wardrobe:** update the old app to [1.2.1](https://github.com/bigdevwhale/mirror/releases/tag/v1.2.1), open its settings and choose «save to a file» under «Wardrobe copy». In the new app tap «I have a wardrobe copy» on the first screen, or «restore» in the settings, and pick that file. Check that everything is there before you remove the old app.
+
+<!-- tg
+У «Зеркальца» новое имя пакета: старое в Google Play занято другим приложением
+Эта версия ставится рядом со старой, и шкаф в ней пустой
+Чтобы перенести вещи, обнови старое приложение до 1.2.1 и в настройках нажми «сохранить в файл». В новом на первом экране выбери «у меня есть копия шкафа» и укажи этот файл
+Старое приложение удаляй, только когда проверишь, что всё на месте
+-->
+
 ## [1.2.1] - 2027-01-01
 
 ### Added
