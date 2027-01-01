@@ -49,7 +49,8 @@ sealed class Sheet {
 /** A photo waiting for its tag. n of [of] when several came from the gallery; cam – shot right now, so «ещё снимок» makes sense. */
 data class Draft(val file: String, val color: Int, val cut: Boolean, val n: Int = 1, val of: Int = 1, val cam: Boolean = false)
 
-class App(val store: Store, val scope: CoroutineScope, val camera: () -> Unit = {}, val gallery: () -> Unit = {}, val askLocation: () -> Unit = {}, val selfie: (day: Int, fromGallery: Boolean) -> Unit = { _, _ -> }) {
+class App(val store: Store, val scope: CoroutineScope, val camera: () -> Unit = {}, val gallery: () -> Unit = {}, val askLocation: () -> Unit = {}, val selfie: (day: Int, fromGallery: Boolean) -> Unit = { _, _ -> },
+          val saveCopy: () -> Unit = {}, val restoreCopy: () -> Unit = {}) {
     var s: State by mutableStateOf(store.state.value)
     val f get() = Facts(s)
     var screen by mutableStateOf(Screen.HOME)
@@ -71,6 +72,9 @@ class App(val store: Store, val scope: CoroutineScope, val camera: () -> Unit = 
     private var toastJob: Job? = null
 
     fun update(f: (State) -> State) { store.update(f); s = store.state.value }
+
+    /** The wardrobe was replaced by a saved copy: start over from the mirror. */
+    fun restored() { s = store.state.value; queue.clear(); sheet = null; last = null; trunkAdd = emptySet(); trunkOut = emptySet(); screen = Screen.HOME; toIdle() }
 
     fun say(l: Line) { line = l }
 

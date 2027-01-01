@@ -19,6 +19,7 @@ import androidx.core.content.FileProvider
 import androidx.core.os.LocaleListCompat
 import androidx.lifecycle.lifecycleScope
 import app.mirror.data.Cutout
+import app.mirror.data.Status
 import app.mirror.data.Store
 import app.mirror.data.Weather
 import app.mirror.domain.L
@@ -56,15 +57,19 @@ class MainActivity : AppCompatActivity() {
     private var selfieDay = Now.day
     private val askPlace = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) weather() }
 
+    private lateinit var store: Store
+    private val saveFile = registerForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri -> if (uri != null) saveCopy(uri) }
+    private val openFile = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) restoreCopy(uri) }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (resources.configuration.smallestScreenWidthDp < 600 && !isInMultiWindowMode) requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         Lang.ru = resources.configuration.locales[0].language == "ru"
         enableEdgeToEdge()
-        val store = Store(applicationContext, BuildConfig.DEMO)
+        store = Store(applicationContext, BuildConfig.DEMO)
         setContent {
             val scope = rememberCoroutineScope()
-            val a = remember { App(store, scope, ::camera, { pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, ::location, ::selfie).also { app = it } }
+            val a = remember { App(store, scope, ::camera, { pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, ::location, ::selfie, ::askSave, ::askRestore).also { app = it } }
             LaunchedEffect(Unit) {
                 a.update { it.tidy() }
                 weather()
@@ -143,6 +148,38 @@ class MainActivity : AppCompatActivity() {
             if (!fresh) app.toast(L("Фото в летописи", "The photo is in the diary"))
             else if (app.s.days[day] == null) { app.toast(L("Фото дня в летописи. Теперь отметь, что на тебе", "The photo is in the diary. Now mark what you wear")); app.pick() }
             else app.toast(L("Фото дня в летописи. +3 блеска", "The photo is in the diary. +3 shine"))
+        }
+    }
+
+    private fun askSave() {
+        runCatching { saveFile.launch(L("Зеркальце", "Mirror") + " ${Now.date}.zip") }.onFailure { app.toast(L("Не получилось открыть файлы", "Couldn't open the files")) }
+    }
+
+    private fun askRestore() {
+        runCatching { openFile.launch(arrayOf("application/zip", "application/octet-stream", "*/*")) }.onFailure { app.toast(L("Не получилось открыть файлы", "Couldn't open the files")) }
+    }
+
+    /** The system may have closed the app behind the file picker: wait until the screen is up again. */
+    private suspend fun ready() { while (!::app.isInitialized) delay(50) }
+
+    private fun saveCopy(uri: Uri) {
+        lifecycleScope.launch {
+            ready()
+            app.busy = L("Зеркальце складывает шкаф в файл…", "The mirror is packing the wardrobe…")
+            val ok = runCatching { store.save(contentResolver.openOutputStream(uri, "wt")!!) }.isSuccess
+            app.busy = null
+            app.toast(if (ok) L("Копия шкафа сохранена", "The wardrobe copy is saved") else L("Не получилось сохранить копию", "Couldn't save the copy"))
+        }
+    }
+
+    private fun restoreCopy(uri: Uri) {
+        lifecycleScope.launch {
+            ready()
+            app.busy = L("Зеркальце развешивает вещи…", "The mirror is hanging things back…")
+            val ok = runCatching { store.restore(contentResolver.openInputStream(uri)!!) }.getOrDefault(false)
+            app.busy = null
+            if (ok) { app.restored(); weather(); app.toast(L("Шкаф на месте. Вещей: ", "The wardrobe is back. Things: ") + app.s.items.count { it.status != Status.GONE }) }
+            else app.toast(L("В этом файле нет копии шкафа", "This file isn't a wardrobe copy"))
         }
     }
 

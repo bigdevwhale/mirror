@@ -15,7 +15,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.InputStream
+import java.io.OutputStream
 import kotlin.random.Random
 
 /** The whole wardrobe lives in one JSON file; photos of own things sit next to it in things/. */
@@ -35,7 +38,24 @@ class Store(private val ctx: Context, demo: Boolean) {
     fun update(f: (State) -> State) {
         val next = f(_state.value)
         _state.value = next
-        io.launch { lock.withLock { val tmp = File(file.path + ".tmp"); tmp.writeText(next.json()); tmp.renameTo(file).let { ok -> if (!ok) { file.delete(); tmp.renameTo(file) } } } }
+        io.launch { lock.withLock { write(next) } }
+    }
+
+    private fun write(s: State) { val tmp = File(file.path + ".tmp"); tmp.writeText(s.json()); tmp.renameTo(file).let { ok -> if (!ok) { file.delete(); tmp.renameTo(file) } } }
+
+    suspend fun save(to: OutputStream) = withContext(Dispatchers.IO) { Backup.save(_state.value, photos, to) }
+
+    /** Puts a saved copy in place of this wardrobe. False, and nothing touched, if the file isn't a copy. */
+    suspend fun restore(from: InputStream): Boolean = withContext(Dispatchers.IO) {
+        val dir = File(ctx.cacheDir, "restore").apply { deleteRecursively(); mkdirs() }
+        try {
+            val s = from.use { Backup.read(it, dir) } ?: return@withContext false
+            dir.listFiles()?.forEach { it.copyTo(File(photos, it.name), overwrite = true) }
+            lock.withLock { write(s); _state.value = s }
+            val used = Backup.files(s)
+            photos.listFiles()?.forEach { if (it.name !in used) it.delete() }
+            true
+        } finally { dir.deleteRecursively() }
     }
 
     fun photo(name: String) = File(photos, name)

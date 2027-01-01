@@ -48,6 +48,7 @@ No ads, no purchases, no sign-up. Everything stays on your phone.
 - **The diary** is a calendar cross-stitched in the colours of your clothes. Monthly and yearly totals show days marked, favourite things, top colours, what was never worn and what kept you warm on the coldest day.
 - **The gallery.** Once a week pick your best look and it hangs on the wall as a portrait. Shine grows the mirror's own frame, and achievements set gems into it.
 - **The trunk.** Say how many days you're going for and what the weather is there, and the mirror packs. Take out what you don't need, add what's missing.
+- **The wardrobe copy.** Settings can save everything to one file, photos and diary included, and restore it on another phone.
 
 The pictures were drawn by a neural network from our descriptions.
 

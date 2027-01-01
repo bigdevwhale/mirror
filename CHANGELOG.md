@@ -6,6 +6,19 @@ line "<!-- tg", then 2-4 short lines in Russian for users (what is new, what is 
 then close it like any HTML comment. The release notes carry it, and the chat bot posts those lines.
 -->
 
+## [1.2.1] - 2027-01-01
+
+### Added
+- **The wardrobe copy.** Settings → «save to a file» puts all things, photos, the diary and the gallery into one file. «Restore» brings them back, on this phone or another one.
+
+The next version gets a new package name, and Android will treat it as a separate app. Save a copy in this version to move your wardrobe there.
+
+<!-- tg
+В настройках появилась копия шкафа: вещи, фото и летопись сохраняются в один файл, и его можно восстановить на другом телефоне
+Следующая версия выйдет с новым именем пакета, и телефон поставит её как отдельное приложение
+Поэтому обнови «Зеркальце» и сохрани копию, чтобы потом перенести шкаф
+-->
+
 ## [1.2.0] - 2026-12-28
 
 ### Added

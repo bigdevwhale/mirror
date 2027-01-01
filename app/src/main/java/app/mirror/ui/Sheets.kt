@@ -151,6 +151,23 @@ private fun SettingsSheet(app: App) {
         Text(if (Now.live) L("Open-Meteo, по месту, где ты сейчас.", "Open-Meteo, where you are now.") else L("Без сети и места – по климату средней полосы.", "No network or place – a typical climate."), style = body(14.sp, C.ink2, italic = true))
         Gap(4.dp)
         Kraft(L("узнать погоду здесь", "use my location"), small = true) { app.askLocation() }
+        Gap(10.dp)
+        Caption(L("копия шкафа", "wardrobe copy"))
+        Text(L("Один файл со всеми вещами, фото и летописью. Пригодится для нового телефона.", "One file with every thing, photo and diary page. Handy for a new phone."), style = body(14.sp, C.ink2, italic = true))
+        Gap(4.dp)
+        var sure by remember { mutableStateOf(false) }
+        if (!sure) FlowRow2 {
+            Kraft(L("сохранить в файл", "save to a file"), small = true) { app.saveCopy() }
+            Kraft(L("восстановить", "restore"), small = true) { if (s.items.isEmpty() && s.days.isEmpty()) app.restoreCopy() else sure = true }
+        } else {
+            Text(L("Всё, что сейчас в шкафу и летописи, заменится копией из файла.", "Everything now in the wardrobe and the diary will be replaced by the copy."), style = body(15.sp, C.lacquer))
+            Gap(4.dp)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Kraft(L("выбрать файл", "choose the file"), small = true) { sure = false; app.restoreCopy() }
+                HGap(14.dp)
+                Stitched(L("отмена", "cancel"), color = C.ink2) { sure = false }
+            }
+        }
         Gap(14.dp)
         Stitched(L("показать подсказки заново", "show the hints again"), color = C.ink2) { app.update { it.copy(seen = it.seen.filterNot { k -> k.startsWith("hint:") }.toSet()) }; app.close() }
         Gap(6.dp)
@@ -196,6 +213,8 @@ private fun HelloSheet(app: App) {
             app.close(); app.idle()
             app.open(Sheet.AddFrom)
         }
+        Gap(8.dp)
+        Stitched(L("у меня есть копия шкафа", "I have a wardrobe copy"), color = C.ink2) { app.restoreCopy() }
     }
 }
 

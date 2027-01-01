@@ -84,6 +84,7 @@ class RenderScreens {
     @Test fun trunk() = shot("11-trunk") { it.screen = Screen.TRUNK }
     @Test fun release() = shot("12-release") { it.screen = Screen.WARDROBE; it.sheet = Sheet.Release("c32", true) }
     @Test fun hello() = shot("13-hello") { it.sheet = Sheet.Hello }
+    @Test fun settings() = shot("35-settings") { it.sheet = Sheet.Settings }
     @Test fun sieve() = shot("15-sieve") { it.screen = Screen.WARDROBE; app.mirror.ui.Sieve.places = setOf("HALL"); it.sheet = Sheet.Sieve }
     @Test fun edit() = shot("16-edit") { it.screen = Screen.WARDROBE; it.sheet = Sheet.Edit("c12") }
     @Test fun search() = shot("17-search") { it.screen = Screen.WARDROBE; app.mirror.ui.Sieve.searching = true; app.mirror.ui.Sieve.q = "свит" }
